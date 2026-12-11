@@ -4,7 +4,7 @@ Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
 ## Für Lehrraum vorbereitet, nicht ausgeführt (11.12.2026, Zweig `claude/admiring-cerf-u8trke`)
-- **Migration 023 – Material freigeben (Mitmachen):** Spalte `material` an `lr_sitzungen` (höchstens 10 Ordnernamen öffentlicher Lernangebote, optional Gruppenkennung; geprüft mit `lr_material_gueltig`), `lr_sitzung_material` nur für die eigene Lehrkraft, `lr_mitmachen_stand` liefert `material` mit. Keine Namen, keine Inhalte. Läuft nach 022. SQL-Tests in `src/test/sql/datenbank.test.ts` grün. **Die Lehrkraft führt 023 erst aus, wenn Lehrraum M2/M3 veröffentlicht werden.**
+- **Migration 023 – Material freigeben und Klassenfunk-Beitritt (Mitmachen):** Spalte `klassenfunk` (PIN, 6 Ziffern) mit `lr_sitzung_klassenfunk`; Spalte `material` an `lr_sitzungen` (höchstens 10 Ordnernamen öffentlicher Lernangebote, optional Gruppenkennung; geprüft mit `lr_material_gueltig`), `lr_sitzung_material` nur für die eigene Lehrkraft, `lr_mitmachen_stand` liefert `material` mit. Keine Namen, keine Inhalte. Läuft nach 022. SQL-Tests in `src/test/sql/datenbank.test.ts` grün. **Die Lehrkraft führt 023 erst aus, wenn Lehrraum M2/M3 veröffentlicht werden.**
 
 ## Implementiert und veröffentlicht
 - **Lehrkraft:** Anmeldung nur für eingeladene Konten, Passwort ändern/setzen (Einladungs-/Reset-Link `#/passwort`).

@@ -1214,4 +1214,29 @@ describe('Datenbank', () => {
       await expect(rpc(db, A, 'lr_sitzung_material', [code, json(m)])).rejects.toThrow(/Ungültige Angabe/)
     })
   })
+
+  describe('Schülerseiten (Lehrraum): Klassenfunk-Beitritt (Migration 023)', () => {
+    const code = 'Klassenfunk_Test_000001'.slice(0, 22)
+    const iv = 'a'.repeat(16)
+    type Stand = { klassenfunk: string | null }
+
+    beforeAll(async () => {
+      await rpc(db, A, 'lr_sitzung_anlegen', [code, new Date(Date.now() + 20 * 60_000).toISOString(), iv, 'daten', ['platz1']])
+    })
+
+    it('ohne Klassenfunk null; die eigene Lehrkraft setzt und entfernt die PIN', async () => {
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).klassenfunk).toBeNull()
+      await rpc(db, A, 'lr_sitzung_klassenfunk', [code, '123456'])
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).klassenfunk).toBe('123456')
+      await rpc(db, A, 'lr_sitzung_klassenfunk', [code, null])
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).klassenfunk).toBeNull()
+    })
+
+    it('nur die eigene Lehrkraft, nie anonym, nur 6 Ziffern', async () => {
+      await expect(rpc(db, B, 'lr_sitzung_klassenfunk', [code, '123456'])).rejects.toThrow(/gibt es nicht/)
+      await expect(rpc(db, ANONYM, 'lr_sitzung_klassenfunk', [code, '123456'])).rejects.toThrow()
+      for (const pin of ['12345', '1234567', 'abcdef', 'https://x']) await expect(rpc(db, A, 'lr_sitzung_klassenfunk', [code, pin])).rejects.toThrow(/Ungültige Angabe/)
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).klassenfunk).toBeNull()
+    })
+  })
 })
