@@ -3,6 +3,9 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
+## Für Lehrraum vorbereitet, nicht ausgeführt (11.12.2026, Zweig `claude/admiring-cerf-u8trke`)
+- **Migration 023 – Material freigeben (Mitmachen):** Spalte `material` an `lr_sitzungen` (höchstens 10 Ordnernamen öffentlicher Lernangebote, optional Gruppenkennung; geprüft mit `lr_material_gueltig`), `lr_sitzung_material` nur für die eigene Lehrkraft, `lr_mitmachen_stand` liefert `material` mit. Keine Namen, keine Inhalte. Läuft nach 022. SQL-Tests in `src/test/sql/datenbank.test.ts` grün. **Die Lehrkraft führt 023 erst aus, wenn Lehrraum M2/M3 veröffentlicht werden.**
+
 ## Implementiert und veröffentlicht
 - **Lehrkraft:** Anmeldung nur für eingeladene Konten, Passwort ändern/setzen (Einladungs-/Reset-Link `#/passwort`).
 - **Quizze:** Editor mit neun Fragetypen (`auswahl`, `wahrfalsch`, `freitext`, `reihenfolge`, `zuordnung`, `umfrage`/`wortwolke`, `offen`, `schieberegler`, `folie`), Punkte pro Frage, Zeitlimit, Schwierigkeit (leicht/mittel/schwer), Medien (Bild/Audio/Video hochladen oder YouTube, optional Ausschnitt; nur am Beamer). Import/Export als JSON (`docs/QUIZ-DATEIFORMAT.md`), Kopieren von Quizzen und Fragen. „Meine Quizze“ mit Ordnern/Unterordnern, Suche, Sortierung.

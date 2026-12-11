@@ -1174,4 +1174,44 @@ describe('Datenbank', () => {
       expect((await rpc<{ pause: boolean }>(db, ANONYM, 'lr_mitmachen_stand', [code])).pause).toBe(false)
     })
   })
+  describe('Schülerseiten (Lehrraum): Material freigeben (Migration 023)', () => {
+    const code = 'Material_Test_000000001'.slice(0, 22)
+    const iv = 'a'.repeat(16)
+    type Stand = { material: { ordner: string; gruppe?: string }[] }
+
+    beforeAll(async () => {
+      await rpc(db, A, 'lr_sitzung_anlegen', [code, new Date(Date.now() + 20 * 60_000).toISOString(), iv, 'daten', ['platz1']])
+    })
+
+    it('ohne Material eine leere Liste', async () => {
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).material).toEqual([])
+    })
+
+    it('die eigene Lehrkraft setzt Material, Schüler lesen es mit dem Stand', async () => {
+      const m = [{ ordner: 'blut' }, { ordner: 'evolution-welt', gruppe: 'g2' }]
+      await rpc(db, A, 'lr_sitzung_material', [code, json(m)])
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).material).toEqual(m)
+      await rpc(db, A, 'lr_sitzung_material', [code, json([])])
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).material).toEqual([])
+    })
+
+    it('nur die eigene Lehrkraft, nie anonym', async () => {
+      await expect(rpc(db, B, 'lr_sitzung_material', [code, json([{ ordner: 'blut' }])])).rejects.toThrow(/gibt es nicht/)
+      await expect(rpc(db, ANONYM, 'lr_sitzung_material', [code, json([{ ordner: 'blut' }])])).rejects.toThrow()
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).material).toEqual([])
+    })
+
+    it.each([
+      ['Adresse statt Ordner', [{ ordner: 'https://boese.example/' }]],
+      ['Pfad mit Schrägstrich', [{ ordner: '../Quizzo' }]],
+      ['Großbuchstaben', [{ ordner: 'Blut' }]],
+      ['fremdes Feld', [{ ordner: 'blut', url: 'x' }]],
+      ['Gruppe falsch', [{ ordner: 'blut', gruppe: 'G 1' }]],
+      ['kein Feld', [{}]],
+      ['kein Array', { ordner: 'blut' }],
+      ['mehr als 10', Array.from({ length: 11 }, (_, i) => ({ ordner: 'a' + i }))],
+    ])('lehnt ab: %s', async (_name, m) => {
+      await expect(rpc(db, A, 'lr_sitzung_material', [code, json(m)])).rejects.toThrow(/Ungültige Angabe/)
+    })
+  })
 })
