@@ -1145,5 +1145,33 @@ describe('Datenbank', () => {
       await expect(rpc(db, ANONYM, 'lr_vorlagebild_speichern', [code, bild(41), iv, 'x'])).rejects.toThrow()
     })
   })
-})
 
+  describe('Schülerseiten (Lehrraum): Pause und Stand (Migration 022)', () => {
+    const code = 'Pause_und_Stand_Test_01'.slice(0, 22)
+    const iv = 'a'.repeat(16)
+
+    beforeAll(async () => {
+      await rpc(db, A, 'lr_sitzung_anlegen', [code, new Date(Date.now() + 20 * 60_000).toISOString(), iv, 'daten', ['platz1', 'platz2']])
+    })
+
+    it('Schüler lesen Ende, Pause und belegte Plätze – ohne Namensliste', async () => {
+      await rpc(db, ANONYM, 'lr_platz_belegen', [code, 'platz2', 'b'.repeat(64)])
+      const stand = await rpc<{ ende: string; pause: boolean; plaetze: { platz: string; belegt: boolean }[]; daten?: string }>(db, ANONYM, 'lr_mitmachen_stand', [code])
+      expect(stand.pause).toBe(false)
+      expect(typeof stand.ende).toBe('string')
+      expect(stand.plaetze).toEqual([{ platz: 'platz1', belegt: false }, { platz: 'platz2', belegt: true }])
+      expect(stand.daten).toBeUndefined()
+      await expect(rpc(db, ANONYM, 'lr_mitmachen_stand', ['Gibt_es_nicht_00000000'.slice(0, 22)])).rejects.toThrow(/gibt es nicht/)
+    })
+
+    it('nur die eigene Lehrkraft schaltet die Pause, nie anonym', async () => {
+      await rpc(db, A, 'lr_sitzung_pause', [code, true])
+      expect((await rpc<{ pause: boolean }>(db, ANONYM, 'lr_mitmachen_stand', [code])).pause).toBe(true)
+      await expect(rpc(db, B, 'lr_sitzung_pause', [code, false])).rejects.toThrow(/gibt es nicht/)
+      await expect(rpc(db, ANONYM, 'lr_sitzung_pause', [code, false])).rejects.toThrow()
+      expect((await rpc<{ pause: boolean }>(db, ANONYM, 'lr_mitmachen_stand', [code])).pause).toBe(true)
+      await rpc(db, A, 'lr_sitzung_pause', [code, false])
+      expect((await rpc<{ pause: boolean }>(db, ANONYM, 'lr_mitmachen_stand', [code])).pause).toBe(false)
+    })
+  })
+})
