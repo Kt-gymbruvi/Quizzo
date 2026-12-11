@@ -1120,4 +1120,30 @@ describe('Datenbank', () => {
       if (f.typ === 'hotspot') expect(z.frage?.ansicht).toMatchObject({ bild: expect.stringMatching(/^https:/), beschreibung: 'Europakarte' })
     })
   })
+
+  describe('Schülerseiten (Lehrraum): Bilder des Aufgabenblatts (Migration 019, 021)', () => {
+    const code = 'Vorlagebilder_Test_0001'.slice(0, 22)
+    const iv = 'a'.repeat(16)
+    const bild = (i: number) => (0xabc00000 + i).toString(16)
+
+    beforeAll(async () => {
+      await rpc(db, A, 'lr_sitzung_anlegen', [code, new Date(Date.now() + 20 * 60_000).toISOString(), iv, 'daten', ['platz1']])
+    })
+
+    it('nimmt bis zu 30 Bilder je Freigabe an, das 31. nicht', async () => {
+      for (let i = 0; i < 30; i++) await rpc(db, A, 'lr_vorlagebild_speichern', [code, bild(i), iv, 'x'.repeat(10)])
+      const n = await als<{ n: number }>(db, { rolle: 'authenticated', uid: LEHRKRAFT_A }, 'select count(*)::int as n from public.lr_vorlagebilder where code = $1', [code]).catch(() => null)
+      expect(n).toBeNull() // Tabelle ist für Lehrkräfte nicht direkt lesbar
+      await expect(rpc(db, A, 'lr_vorlagebild_speichern', [code, bild(30), iv, 'x'])).rejects.toThrow(/zu viele Bilder/)
+      // dasselbe Bild noch einmal ist kein neues
+      await rpc(db, A, 'lr_vorlagebild_speichern', [code, bild(0), iv, 'x'])
+      expect(await rpc(db, ANONYM, 'lr_vorlagebild_laden', [code, bild(29)])).toMatchObject({ bild: bild(29), iv })
+    })
+
+    it('nur die eigene Lehrkraft und nie anonym', async () => {
+      await expect(rpc(db, B, 'lr_vorlagebild_speichern', [code, bild(40), iv, 'x'])).rejects.toThrow(/gibt es nicht/)
+      await expect(rpc(db, ANONYM, 'lr_vorlagebild_speichern', [code, bild(41), iv, 'x'])).rejects.toThrow()
+    })
+  })
 })
+

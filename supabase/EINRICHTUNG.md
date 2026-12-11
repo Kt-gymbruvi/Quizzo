@@ -125,6 +125,11 @@ Die alte App-Version funktioniert danach weiter.
 Inhalt von [`migrations/020_hotspot_mehrere_bereiche.sql`](migrations/020_hotspot_mehrere_bereiche.sql) im **SQL Editor** ausführen –
 **bevor** die neue App-Version veröffentlicht wird (sonst zählt nur der erste Bereich). Bestehende Fragen bleiben unverändert.
 
+## 21. Lehrraum: mehr Bilder je Freigabe (Seiten an Gruppen verteilen)
+Inhalt von [`migrations/021_schuelerseiten_mehr_vorlagebilder.sql`](migrations/021_schuelerseiten_mehr_vorlagebilder.sql) im **SQL Editor** ausführen –
+**bevor** die Lehrraum-Version mit „Seiten verteilen“ und 30 Bildern veröffentlicht wird (sonst lehnt der Server ab dem 13. Bild ab).
+Ändert nur eine Funktion; Quizzo, Klassenfunk und die alte Lehrraum-Version funktionieren danach weiter.
+
 ## Weitere Lehrkräfte
 - **Am einfachsten:** wie in Schritt 5 ein Konto mit Startpasswort anlegen. Die Lehrkraft ändert es nach der ersten Anmeldung über „Passwort ändern“.
 - **Per E-Mail-Einladung** (Users → Add user → Send invitation): Der eingebaute E-Mail-Versand von Supabase schickt nur an Mitglieder deines Supabase-Teams und nur wenige Mails pro Stunde. Für Einladungen an Kolleginnen und Kollegen muss vorher ein eigener SMTP-Server eingetragen werden (Authentication → Emails → SMTP Settings). Das gilt genauso für „Passwort vergessen?“.
