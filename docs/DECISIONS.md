@@ -2,6 +2,10 @@
 
 Neue Entscheidungen oben anfügen: Datum/Etappe, Entscheidung, Grund, verworfene Alternativen.
 
+## 2026-12-12 – Rückweg zur Lehrraum-Tafel
+- Nur die Kennung der Klasse (`frei` oder 8–64 Hex-Zeichen) kommt über die Adresse; die Adresse der Tafel baut Quizzo selbst – so lässt sich über einen Link keine fremde Seite als „Tafel“ einschleusen.
+- Zurück = Tab schließen (die Tafel bleibt, wie sie war); geht das nicht, Tafel im selben Tab öffnen. Verworfen: Quizzo im selben Tab wie die Tafel (Tafel müsste neu laden).
+
 ## Etappen 14–18 (November 2026)
 - **Mischen nur in der Anzeige** (Etappe 14): Reihenfolge wird auf dem Handy aus der Teilnehmer-ID berechnet (fester Zufall), der Server speichert und bewertet weiter mit den Original-Nummern. Grund: keine Änderung an Bewertung/Ergebnissen nötig, Neuladen ändert nichts. Nur Hausaufgabe/Prüfung (beim Selbstlernen ohne Nutzen). Folien bleiben an ihrem Platz, weil sie meist die nächste Frage einleiten.
 

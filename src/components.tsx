@@ -52,6 +52,22 @@ export function ZurLehrraum({ ecke = false }: { ecke?: boolean }) {
   )
 }
 
+/** „‹ Tafel“: zurück zur Lehrraum-Tafel, wenn das Spiel dort gestartet wurde (`useRueckweg` in lib/tafel.ts) */
+export function ZurTafel({ adresse, zurueck }: { adresse: string; zurueck: (adresse: string) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => zurueck(adresse)}
+      title="Zurück zur Tafel – das Spiel läuft weiter, bis du es beendest"
+      aria-label="Zurück zur Tafel"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-4 py-1.5 text-lg font-semibold text-white/90 ring-1 ring-white/15 hover:bg-white/20 hover:text-white focus:outline-none focus-visible:ring-4 focus-visible:ring-white"
+    >
+      <span aria-hidden="true">‹</span>
+      <span>Tafel</span>
+    </button>
+  )
+}
+
 export function ZurueckLink({ zu = '/', text = '← Startseite' }: { zu?: string; text?: string }) {
   return (
     <Link to={zu} className="text-lg text-white/80 underline-offset-4 hover:text-quizzo-yellow hover:underline">

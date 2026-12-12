@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import App from '../App.tsx'
 import type { LehrkraftFrage, LehrkraftZustand, SchuelerFrage, SchuelerZustand } from '../lib/spiel.ts'
 import { eingeloggteSession, fakeSupabase, setzeFakeZurueck } from './fakeSupabase.ts'
+import { rueckweg, tafelAdresse } from '../lib/tafel.ts'
 
 function renderApp(pfad: string) {
   return render(
@@ -397,5 +398,43 @@ describe('Spiel leiten (Lehrkraft)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Spiel beenden und Daten löschen' }))
     expect(fakeSupabase.from).toHaveBeenCalledWith('spiele')
     expect(await screen.findByText('Spiel beendet. Alle Spieldaten wurden gelöscht.')).toBeInTheDocument()
+  })
+
+  it('aus der Lehrraum-Tafel gestartet: „‹ Tafel“ schließt den Tab, sonst öffnet sich die Tafel; Beenden führt zurück', async () => {
+    window.sessionStorage.clear()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const schliessen = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    const gehe = vi.fn()
+    const alt = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...alt, assign: gehe } })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    try {
+      rpcAntworten({ spiel_zustand_lehrkraft: lehrkraftZustand({ status: 'ende', spieler: [{ id: 'p1', spitzname: 'Fuchs', punkte: 1800 }] }) })
+      renderApp('/leiten/spiel/s1?tafel=abc12345')
+      await userEvent.click(await screen.findByRole('button', { name: 'Zurück zur Tafel' }))
+      expect(schliessen).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(400)
+      expect(gehe).toHaveBeenLastCalledWith('/Lehrraum/#/tafel?klasse=abc12345')
+      // gemerkt für diesen Tab: auch ohne Zusatz in der Adresse
+      expect(rueckweg(null)).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Spiel beenden und Daten löschen' }))
+      expect(schliessen).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(400)
+      expect(gehe).toHaveBeenLastCalledWith('/Lehrraum/#/tafel?klasse=abc12345')
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: alt })
+      vi.useRealTimers()
+    }
+  })
+
+  it('Rückweg nur aus geprüfter Kennung; ohne Zusatz kein Knopf', async () => {
+    window.sessionStorage.clear()
+    expect(tafelAdresse('frei')).toBe('/Lehrraum/#/tafel')
+    expect(tafelAdresse('https://boese.de')).toBeNull()
+    expect(rueckweg('//boese.de')).toBeNull()
+    rpcAntworten({ spiel_zustand_lehrkraft: lehrkraftZustand({}) })
+    renderApp('/leiten/spiel/s1')
+    expect(await screen.findByLabelText('Spiel-PIN')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Zurück zur Tafel' })).toBeNull()
   })
 })

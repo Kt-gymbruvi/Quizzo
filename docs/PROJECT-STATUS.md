@@ -3,6 +3,11 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
+## Rückweg zur Lehrraum-Tafel – 12.12.2026 (Zweig `claude/brave-archimedes-lfzqbg`, nicht veröffentlicht)
+- Startet die Lehrkraft ein Spiel aus der Lehrraum-Tafel (Schnellstart), trägt die Adresse `?tafel=frei` bzw. `?tafel=<Klassenkennung>`. Dann zeigt die Beamer-Ansicht oben links **„‹ Tafel“**: schließt den Tab (die Tafel ist wieder vorn) oder öffnet die Tafel im selben Tab. **„Spiel beenden“** führt danach direkt zurück zur Tafel statt zur Quizliste. Ohne den Zusatz ändert sich nichts.
+- Neu `src/lib/tafel.ts` (Kennung prüfen, Adresse der Tafel selbst bauen, im sessionStorage des Tabs merken), `ZurTafel` in `components.tsx`, `SpielLeiten.tsx`. Keine Migration.
+- Tests: 2 neue in `spiel.test.tsx`; 398 Tests grün, Build grün. Im Chromium geprüft: Knopf in der Lobby, Tab schließt sich, wenn ihn die Tafel geöffnet hat. Nicht geprüft: Safari auf dem iPad.
+
 ## Für Lehrraum vorbereitet, nicht ausgeführt (11.12.2026, Zweig `claude/admiring-cerf-u8trke`)
 - **Migration 023 – Material freigeben und Klassenfunk-Beitritt (Mitmachen):** Spalte `klassenfunk` (PIN, 6 Ziffern) mit `lr_sitzung_klassenfunk`; Spalte `material` an `lr_sitzungen` (höchstens 10 Ordnernamen öffentlicher Lernangebote, optional Gruppenkennung; geprüft mit `lr_material_gueltig`), `lr_sitzung_material` nur für die eigene Lehrkraft, `lr_mitmachen_stand` liefert `material` mit. Keine Namen, keine Inhalte. Läuft nach 022. SQL-Tests in `src/test/sql/datenbank.test.ts` grün. **Die Lehrkraft führt 023 erst aus, wenn Lehrraum M2/M3 veröffentlicht werden.**
 

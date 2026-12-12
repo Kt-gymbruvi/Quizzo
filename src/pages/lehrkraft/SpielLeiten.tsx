@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { Knopf, Marke, Meldung } from '../../components.tsx'
+import { Knopf, Marke, Meldung, ZurTafel } from '../../components.tsx'
+import { useRueckweg, zurTafel } from '../../lib/tafel.ts'
 import { Einpassen } from '../../einpassen.tsx'
 import { FRAGETYPEN } from '../../lib/fragetypen.ts'
 import { BeamerAuswertung, BeamerFrage, BeamerMedium } from '../../spiel/Beamer.tsx'
@@ -29,6 +30,7 @@ import { fehlerText } from '../../lib/supabase.ts'
 export default function SpielLeiten() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const tafel = useRueckweg()
   const [z, setZ] = useState<LehrkraftZustand | null | undefined>(undefined)
   const [fehler, setFehler] = useState<string | null>(null)
   const [beschaeftigt, setBeschaeftigt] = useState(false)
@@ -95,7 +97,9 @@ export default function SpielLeiten() {
     try {
       await loescheSpiel(id)
       signal()
-      navigate('/leiten', { replace: true, state: { hinweis: 'Spiel beendet. Alle Spieldaten wurden gelöscht.' } })
+      // Aus der Lehrraum-Tafel gestartet: nach dem Beenden direkt zurück dorthin
+      if (tafel) zurTafel(tafel)
+      else navigate('/leiten', { replace: true, state: { hinweis: 'Spiel beendet. Alle Spieldaten wurden gelöscht.' } })
     } catch (err) {
       setFehler(fehlerText(err))
     }
@@ -143,6 +147,7 @@ export default function SpielLeiten() {
     return (
       <Rahmen>
         <p className="text-4xl font-bold">Dieses Spiel gibt es nicht mehr.</p>
+        {tafel && <ZurTafel adresse={tafel} zurueck={zurTafel} />}
         <Link to="/leiten" className="text-2xl text-quizzo-yellow underline">
           Zu meinen Quizzen
         </Link>
@@ -154,12 +159,15 @@ export default function SpielLeiten() {
     // Genau eine Bildschirmhöhe: Einpassen verkleinert den Inhalt, statt dass gescrollt werden muss
     <main className="flex h-dvh flex-col gap-4 overflow-hidden px-8 py-5 lg:px-12">
       <header className="flex shrink-0 items-center justify-between gap-4">
-        <div className="flex items-baseline gap-5">
+        <div className="flex items-center gap-5">
+          {tafel && <ZurTafel adresse={tafel} zurueck={zurTafel} />}
+          <div className="flex items-baseline gap-5">
           <span className="flex items-center gap-2"><Marke /></span>
           <span className="text-2xl text-white/70">
             {z.quiz_titel}
             {(z.runde ?? 1) > 1 && <span className="ml-3 rounded-lg bg-quizzo-yellow px-3 py-1 text-xl font-extrabold text-quizzo-navy">Runde {z.runde}</span>}
           </span>
+          </div>
         </div>
         <div className="flex items-center gap-5 text-2xl">
           {z.status !== 'lobby' && (
