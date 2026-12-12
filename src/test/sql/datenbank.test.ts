@@ -1239,4 +1239,33 @@ describe('Datenbank', () => {
       expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).klassenfunk).toBeNull()
     })
   })
+
+  describe('Schülerseiten (Lehrraum): Quizzo-Beitritt (Migration 024)', () => {
+    const code = 'Quizzo_Beitritt_Test01'.slice(0, 22)
+    const iv = 'a'.repeat(16)
+    type Stand = { quizzo: string | null; klassenfunk: string | null }
+
+    beforeAll(async () => {
+      await rpc(db, A, 'lr_sitzung_anlegen', [code, new Date(Date.now() + 20 * 60_000).toISOString(), iv, 'daten', ['platz1']])
+    })
+
+    it('ohne Quiz null; die eigene Lehrkraft setzt und entfernt die PIN, Klassenfunk bleibt getrennt', async () => {
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).quizzo).toBeNull()
+      await rpc(db, A, 'lr_sitzung_quizzo', [code, '654321'])
+      await rpc(db, A, 'lr_sitzung_klassenfunk', [code, '123456'])
+      const st = await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])
+      expect(st.quizzo).toBe('654321')
+      expect(st.klassenfunk).toBe('123456')
+      await rpc(db, A, 'lr_sitzung_quizzo', [code, null])
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).quizzo).toBeNull()
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).klassenfunk).toBe('123456')
+    })
+
+    it('nur die eigene Lehrkraft, nie anonym, nur 6 Ziffern', async () => {
+      await expect(rpc(db, B, 'lr_sitzung_quizzo', [code, '654321'])).rejects.toThrow(/gibt es nicht/)
+      await expect(rpc(db, ANONYM, 'lr_sitzung_quizzo', [code, '654321'])).rejects.toThrow()
+      for (const pin of ['12345', '1234567', 'abcdef', 'https://x']) await expect(rpc(db, A, 'lr_sitzung_quizzo', [code, pin])).rejects.toThrow(/Ungültige Angabe/)
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).quizzo).toBeNull()
+    })
+  })
 })

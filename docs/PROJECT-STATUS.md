@@ -3,6 +3,10 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
+## Migration 024 – Quizzo-Beitritt über Mitmachen (Lehrraum) – 12.12.2026
+- Spalte `quizzo` (Spiel-PIN, 6 Ziffern) an `lr_sitzungen`, `lr_sitzung_quizzo(code, pin)` nur für die eigene Lehrkraft und nur für eine laufende Freigabe (`null` blendet aus); `lr_mitmachen_stand` liefert `quizzo` mit. Wie der Klassenfunk in 023. Ändert keine bestehenden Daten, läuft nach 023. Keine Änderung am Code von Quizzo – die Schüler kommen über `#/mitspielen?pin=` hinein.
+- Tests: 2 neue SQL-Tests in `src/test/sql/datenbank.test.ts` (setzen/entfernen, getrennt vom Klassenfunk; fremde Lehrkraft, anonym, ungültige PIN). **Die Lehrkraft führt 024 im SQL-Editor aus**, sobald Lehrraum Etappe S9 veröffentlicht ist (ohne 024 läuft Lehrraum weiter wie bisher).
+
 ## Rückweg zur Lehrraum-Tafel – 12.12.2026 (Zweig `claude/brave-archimedes-lfzqbg`, nicht veröffentlicht)
 - Startet die Lehrkraft ein Spiel aus der Lehrraum-Tafel (Schnellstart), trägt die Adresse `?tafel=frei` bzw. `?tafel=<Klassenkennung>`. Dann zeigt die Beamer-Ansicht oben links **„‹ Tafel“**: schließt den Tab (die Tafel ist wieder vorn) oder öffnet die Tafel im selben Tab. **„Spiel beenden“** führt danach direkt zurück zur Tafel statt zur Quizliste. Ohne den Zusatz ändert sich nichts.
 - Neu `src/lib/tafel.ts` (Kennung prüfen, Adresse der Tafel selbst bauen, im sessionStorage des Tabs merken), `ZurTafel` in `components.tsx`, `SpielLeiten.tsx`. Keine Migration.
