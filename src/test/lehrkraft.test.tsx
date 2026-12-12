@@ -139,3 +139,41 @@ describe('Quizze verwalten (angemeldet)', () => {
     })
   })
 })
+
+describe('Rückweg zur Lehrraum-Tafel in der Übersicht', () => {
+  it('zeigt „‹ Tafel“ in der Quiz-Übersicht, wenn die Lehrkraft aus der Tafel kam – auch nach einem Wechsel in Quizzo', async () => {
+    window.sessionStorage.clear()
+    setzeFakeZurueck(eingeloggteSession())
+    const { unmount } = renderApp('/leiten?tafel=abc12345')
+    expect(await screen.findByRole('button', { name: 'Zurück zur Tafel' })).toBeInTheDocument()
+    unmount()
+    // gleicher Tab, Adresse ohne Zusatz (z. B. nach „Spiel beenden“ eines anders gestarteten Spiels): gemerkt
+    renderApp('/leiten')
+    expect(await screen.findByRole('button', { name: 'Zurück zur Tafel' })).toBeInTheDocument()
+  })
+
+  it('ohne Tafel kein Knopf; der Knopf schließt den Tab bzw. öffnet die Tafel', async () => {
+    window.sessionStorage.clear()
+    setzeFakeZurueck(eingeloggteSession())
+    const { unmount } = renderApp('/leiten')
+    expect(await screen.findByRole('link', { name: 'Zur Startseite Lehrraum' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Zurück zur Tafel' })).toBeNull()
+    unmount()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const schliessen = vi.spyOn(window, 'close').mockImplementation(() => undefined)
+    const gehe = vi.fn()
+    const alt = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...alt, assign: gehe } })
+    try {
+      renderApp('/leiten?tafel=frei')
+      await userEvent.click(await screen.findByRole('button', { name: 'Zurück zur Tafel' }))
+      expect(schliessen).toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(gehe).toHaveBeenLastCalledWith('/Lehrraum/#/tafel')
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: alt })
+      schliessen.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+})

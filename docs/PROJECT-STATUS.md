@@ -3,6 +3,10 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
+## Rückweg zur Tafel auch in der Übersicht – 12.12.2026
+- Kam die Lehrkraft aus der Lehrraum-Tafel (`?tafel=` in diesem Tab), zeigt jetzt auch die Kopfzeile der Quiz-Übersicht, des Editors und der übrigen Lehrkraft-Seiten (`LehrkraftKopf`) „‹ Tafel“ – vorher nur die Beamer-Ansicht eines Spiels. Keine Migration.
+- Tests: 2 neue in `lehrkraft.test.tsx`; 402 Tests grün, Build grün. Nicht im Browser und nicht am iPad geprüft.
+
 ## Migration 024 – Quizzo-Beitritt über Mitmachen (Lehrraum) – 12.12.2026
 - Spalte `quizzo` (Spiel-PIN, 6 Ziffern) an `lr_sitzungen`, `lr_sitzung_quizzo(code, pin)` nur für die eigene Lehrkraft und nur für eine laufende Freigabe (`null` blendet aus); `lr_mitmachen_stand` liefert `quizzo` mit. Wie der Klassenfunk in 023. Ändert keine bestehenden Daten, läuft nach 023. Keine Änderung am Code von Quizzo – die Schüler kommen über `#/mitspielen?pin=` hinein.
 - Tests: 2 neue SQL-Tests in `src/test/sql/datenbank.test.ts` (setzen/entfernen, getrennt vom Klassenfunk; fremde Lehrkraft, anonym, ungültige PIN). **Die Lehrkraft führt 024 im SQL-Editor aus**, sobald Lehrraum Etappe S9 veröffentlicht ist (ohne 024 läuft Lehrraum weiter wie bisher).
