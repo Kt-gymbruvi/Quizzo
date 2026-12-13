@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App.tsx'
-import { OHNE, ordnungAusParameter, ordnungAlsParameter, ordnungKurz, passt, pruefeOrdnung, stufenIn, themenIn } from '../lib/ordnung.ts'
+import { OHNE, ordnungAusOrdner, ordnungAusParameter, ordnungAlsParameter, ordnungKurz, passt, pruefeOrdnung, stufenIn, themenIn } from '../lib/ordnung.ts'
 import { abfrage, eingeloggteSession, fakeSupabase, setzeFakeZurueck } from './fakeSupabase.ts'
 
 describe('Ordnung Fach › Jahrgang › Thema', () => {
@@ -147,6 +147,53 @@ describe('Meine Quizze: Ordner nach Fach › Jahrgang › Thema', () => {
     renderApp('/leiten')
     expect(await screen.findByRole('heading', { name: 'Darwin' })).toBeInTheDocument()
     expect(screen.getByText(/nach Fach, Jahrgang und Thema/)).toBeInTheDocument()
+  })
+})
+
+describe('Alte Ordner übersetzen', () => {
+  it.each([
+    ['Oberstufe/Evolution/Selektion', { fach: 'bio', stufen: ['11', 'sek2'], thema: 'Selektion' }],
+    ['Bio 9', { fach: 'bio', stufen: ['9'], thema: null }],
+    ['Biologie/Klasse 10/Genetik', { fach: 'bio', stufen: ['10'], thema: 'Genetik' }],
+    ['Bio 12/13 Neurobiologie', { fach: 'bio', stufen: ['sek2'], thema: 'Neurobiologie' }],
+    ['Q1 Bio - Zellatmung', { fach: 'bio', stufen: ['sek2'], thema: 'Zellatmung' }],
+    ['E-Phase Bio', { fach: 'bio', stufen: ['11'], thema: null }],
+    ['Sport Klasse 7 Ausdauer', { fach: 'sport', stufen: ['7'], thema: 'Ausdauer' }],
+    ['Volleyball', { fach: 'sport', stufen: [], thema: 'Volleyball' }],
+    ['Mathe 7b', { fach: 'sonstige', stufen: ['7'], thema: 'Mathe' }],
+    ['Jg. 8 Ernährung', { fach: null, stufen: ['8'], thema: 'Ernährung' }],
+    ['Kapitel 3 Quiz', { fach: null, stufen: [], thema: 'Kapitel 3 Quiz' }], // 3 ist kein Jahrgang
+    ['Biomembran', { fach: 'bio', stufen: [], thema: 'Biomembran' }], // „Bio…“ als Wortanfang, kein Fachname
+  ])('%s', (pfad, erwartet) => {
+    expect(ordnungAusOrdner(pfad)).toEqual(erwartet)
+  })
+  it('ohne Ordner nichts', () => expect(ordnungAusOrdner(null)).toEqual({ fach: null, stufen: [], thema: null }))
+})
+
+describe('Meine Quizze: alte Ordner übernehmen', () => {
+  it('zeigt Vorschläge, lässt abwählen und ordnet nur die gewählten ein', async () => {
+    setzeFakeZurueck(eingeloggteSession())
+    localStorage.clear()
+    fakeSupabase.rpc.mockResolvedValue({ data: [], error: null })
+    const q = (id: string, titel: string, ordner: string | null, fach: string | null = null) => ({
+      id, titel, geaendert_am: '2026-11-05T10:00:00Z', ordner, zuletzt_benutzt: null, fach, stufen: [], thema: null, fragen: [{ count: 3 }],
+    })
+    const ketten: ReturnType<typeof abfrage>[] = []
+    fakeSupabase.from.mockImplementation(() => {
+      const k = abfrage({ data: [q('q1', 'Darwin', 'Oberstufe/Evolution'), q('q2', 'Brüche', 'Mathe 7b'), q('q3', 'Schon da', 'Bio 9', 'bio'), q('q4', 'Ohne', null)], error: null })
+      ketten.push(k)
+      return k
+    })
+    renderApp('/leiten')
+    expect(await screen.findByText(/2 Quizze liegen noch in alten Ordnern/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Alte Ordner übernehmen …' }))
+    const dialog = screen.getByRole('dialog', { name: 'Alte Ordner übernehmen' })
+    expect(within(dialog).getByText('Biologie · Klasse 11, 12/13 · Evolution', { exact: false })).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Brüche übernehmen' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: '1 Quiz einordnen' }))
+    const updates = ketten.filter((k) => k.update.mock.calls.length)
+    expect(updates.map((k) => [k.eq.mock.calls.at(-1)?.[1], k.update.mock.calls[0][0]])).toEqual([['q1', { fach: 'bio', stufen: ['11', 'sek2'], thema: 'Evolution' }]])
+    expect(await screen.findByText('1 Quiz wurde nach den alten Ordnern eingeordnet.')).toBeInTheDocument()
   })
 })
 

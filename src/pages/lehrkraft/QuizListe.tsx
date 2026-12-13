@@ -22,6 +22,7 @@ import {
   fachSymbol,
   istLeer,
   ordnungAlsParameter,
+  ordnungAusOrdner,
   ordnungAusWahl,
   ordnungKurz,
   passt,
@@ -78,6 +79,7 @@ export default function QuizListe() {
   const [aufgabeLaeuft, setAufgabeLaeuft] = useState(false)
   const [aufgabenStand, setAufgabenStand] = useState(0)
   const [einordnen, setEinordnen] = useState<QuizUebersicht | null>(null)
+  const [uebernehmen, setUebernehmen] = useState(false)
   // Klassen-Duell: abgehakte Quizze (null = nicht im Auswahlmodus), Reihenfolge = Kategorien
   const [duellWahl, setDuellWahl] = useState<string[] | null>(null)
   const [duellDialog, setDuellDialog] = useState(false)
@@ -138,6 +140,8 @@ export default function QuizListe() {
   const kacheln = kinder(wahl)
   const ohneFach = alle.filter((q) => !q.fach).length
   const alleThemen = useMemo(() => themenIn(alle), [alle])
+  // Quizze mit altem freien Ordner, die noch nicht eingeordnet sind
+  const mitAltemOrdner = useMemo(() => alle.filter((q) => q.ordner && istLeer(q)), [alle])
 
   const sichtbar = useMemo(() => {
     const s = suche.trim().toLocaleLowerCase('de')
@@ -272,6 +276,22 @@ export default function QuizListe() {
     }
   }
 
+  async function alteOrdnerUebernehmen(liste: { q: QuizUebersicht; o: Ordnung }[]) {
+    let geschafft = 0
+    try {
+      for (const { q, o } of liste) {
+        await ordneQuizEin(q.id, o)
+        geschafft++
+      }
+      setUebernehmen(false)
+      melde(`${geschafft} ${geschafft === 1 ? 'Quiz wurde' : 'Quizze wurden'} nach den alten Ordnern eingeordnet.`)
+    } catch (err) {
+      setUebernehmen(false)
+      fehlerMeldung(err)
+    }
+    laden()
+  }
+
   const teile = wahlTeile(wahl)
 
   return (
@@ -326,6 +346,17 @@ export default function QuizListe() {
               <li key={f}>{f}</li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {ansicht === 'quizze' && mitAltemOrdner.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/10 px-5 py-3 ring-1 ring-quizzo-yellow/50">
+          <p className="min-w-0 flex-1 text-lg">
+            🗂️ {mitAltemOrdner.length} {mitAltemOrdner.length === 1 ? 'Quiz liegt' : 'Quizze liegen'} noch in alten Ordnern und {mitAltemOrdner.length === 1 ? 'ist' : 'sind'} nicht eingeordnet.
+          </p>
+          <Knopf onClick={() => setUebernehmen(true)} className="!px-5 !py-2.5 !text-lg">
+            Alte Ordner übernehmen …
+          </Knopf>
         </div>
       )}
 
@@ -517,6 +548,13 @@ export default function QuizListe() {
         />
       )}
 
+      {uebernehmen && (
+        <UebernehmenDialog
+          vorschlaege={mitAltemOrdner.map((q) => ({ q, o: ordnungAusOrdner(q.ordner) }))}
+          speichern={alteOrdnerUebernehmen}
+          abbrechen={() => setUebernehmen(false)}
+        />
+      )}
       {einordnen && (
         <EinordnenDialog quiz={einordnen} themen={alleThemen} speichern={(o) => einordnenSpeichern(einordnen, o)} abbrechen={() => setEinordnen(null)} />
       )}
@@ -844,6 +882,91 @@ function EinordnenDialog({
           </Knopf>
         </div>
       </form>
+    </dialog>
+  )
+}
+
+/** Vorschau: alte freie Ordner → Fach/Jahrgang/Thema; einzelne Quizze lassen sich abwählen */
+function UebernehmenDialog({
+  vorschlaege,
+  speichern,
+  abbrechen,
+}: {
+  vorschlaege: { q: QuizUebersicht; o: Ordnung }[]
+  speichern: (liste: { q: QuizUebersicht; o: Ordnung }[]) => Promise<void>
+  abbrechen: () => void
+}) {
+  const [aus, setAus] = useState<string[]>(() => vorschlaege.filter((v) => istLeer(v.o)).map((v) => v.q.id))
+  const [laeuft, setLaeuft] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = dialog.current
+    if (!d || d.open) return
+    if (typeof d.showModal === 'function') d.showModal()
+    else d.setAttribute('open', '')
+  }, [])
+  const gewaehlt = vorschlaege.filter((v) => !aus.includes(v.q.id) && !istLeer(v.o))
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="uebernehmen-titel"
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!laeuft) abbrechen()
+      }}
+      className="fixed inset-0 z-50 m-auto max-h-[calc(100dvh-2rem)] w-[min(56rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-quizzo-navy p-7 text-white shadow-2xl ring-2 ring-quizzo-yellow/60 backdrop:bg-black/60"
+    >
+      <div className="flex flex-col gap-5">
+        <div>
+          <h2 id="uebernehmen-titel" className="text-3xl font-extrabold">
+            Alte Ordner übernehmen
+          </h2>
+          <p className="mt-1 text-lg text-white/70">
+            Vorschläge aus den Ordnernamen. Prüfe sie und nimm den Haken weg, wo es nicht passt – das kannst du danach über „⋯ → Einordnen“ von Hand machen.
+          </p>
+        </div>
+        <ul className="flex flex-col gap-2" aria-label="Vorschläge">
+          {vorschlaege.map(({ q, o }) => {
+            const an = !aus.includes(q.id) && !istLeer(o)
+            return (
+              <li key={q.id}>
+                <label className={`flex items-center gap-4 rounded-2xl px-4 py-3 ${an ? 'bg-white/10' : 'bg-white/5 opacity-60'}`}>
+                  <input
+                    type="checkbox"
+                    checked={an}
+                    disabled={istLeer(o) || laeuft}
+                    onChange={() => setAus((a) => (a.includes(q.id) ? a.filter((x) => x !== q.id) : [...a, q.id]))}
+                    aria-label={`${q.titel} übernehmen`}
+                    className="h-6 w-6 shrink-0 accent-quizzo-yellow"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xl font-extrabold break-words">{q.titel}</span>
+                    <span className="block text-base text-white/70 break-words">
+                      📁 {q.ordner} → <b className="text-white">{istLeer(o) ? 'nichts erkannt' : `${o.fach ? fachSymbol(o.fach) + ' ' : ''}${ordnungKurz(o)}`}</b>
+                    </span>
+                  </span>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+        <div className="flex flex-wrap justify-end gap-3">
+          <Knopf art="rahmen" type="button" onClick={abbrechen} disabled={laeuft} className="!text-lg">
+            Abbrechen
+          </Knopf>
+          <Knopf
+            type="button"
+            disabled={!gewaehlt.length || laeuft}
+            onClick={() => {
+              setLaeuft(true)
+              void speichern(gewaehlt)
+            }}
+            className="!text-lg"
+          >
+            {laeuft ? 'Wird eingeordnet …' : `${gewaehlt.length} ${gewaehlt.length === 1 ? 'Quiz' : 'Quizze'} einordnen`}
+          </Knopf>
+        </div>
+      </div>
     </dialog>
   )
 }

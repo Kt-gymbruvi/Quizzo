@@ -133,3 +133,78 @@ function pruefeOrdnungSanft(o: Ordnung): Ordnung {
     return OHNE_ORDNUNG
   }
 }
+
+// ---------------------------------------------------------------------------
+// Alte freie Ordner (Migration 008, z. B. „Oberstufe/Evolution“) in Fach/Jahrgang/Thema übersetzen
+// ---------------------------------------------------------------------------
+
+const FACH_WOERTER: { fach: string; muster: RegExp; entfernen: boolean }[] = [
+  { fach: 'bio', muster: /(^|[^\p{L}])(bio|biologie)(?![\p{L}])/iu, entfernen: true },
+  { fach: 'sport', muster: /(^|[^\p{L}])sport(?![\p{L}])/iu, entfernen: true },
+  // andere Fächer: Fach „Sonstige“, der Name bleibt als Thema erhalten
+  {
+    fach: 'sonstige',
+    muster:
+      /(^|[^\p{L}])(mathe|mathematik|deutsch|englisch|english|französisch|franzoesisch|latein|spanisch|chemie|physik|erdkunde|geographie|geografie|geschichte|politik|religion|werte und normen|musik|kunst|informatik|wirtschaft|naturwissenschaften|nawi|berufsorientierung)(?![\p{L}])/iu,
+    entfernen: false,
+  },
+]
+
+// Ohne Fachnamen: typische Themen verraten das Fach (Wortanfänge, Groß/Klein egal)
+const THEMEN_HINWEISE: { fach: string; muster: RegExp }[] = [
+  {
+    fach: 'bio',
+    muster:
+      /(^|[^\p{L}])(evolution|selektion|ökolog|oekolog|ökosystem|genetik|vererbung|dna|mitose|meiose|zell|fotosynth|photosynth|neuro|nerv|immun|enzym|stoffwechsel|verdauung|atmung|herz|blut|hormon|sinnes|auge|pflanze|tiere|säugetier|wirbeltier|bakterie|virus|viren|mikroskop|biomembran|protein)/iu,
+  },
+  {
+    fach: 'sport',
+    muster: /(^|[^\p{L}])(volleyball|fußball|fussball|basketball|handball|badminton|tischtennis|turnen|leichtathletik|schwimmen|ausdauer|aufwärmen|fitness|bewegungs)/iu,
+  },
+]
+
+/** Jahrgangs-Angaben in einem Ordnernamen: Klasse 7, Jg. 8, 7b, 12/13, Oberstufe, Sek II, E-Phase, Q1/Q2, Abitur */
+const STUFEN_MUSTER: { muster: RegExp; stufen: (m: RegExpMatchArray) => string[] }[] = [
+  { muster: /(^|[^\p{L}])(oberstufe|sek(undarstufe)?\.?\s*(ii|2))(?![\p{L}\d])/giu, stufen: () => ['11', 'sek2'] },
+  { muster: /(^|[^\p{L}])(e-?phase|einführungsphase)(?![\p{L}])/giu, stufen: () => ['11'] },
+  { muster: /(^|[^\p{L}])(q\s?[12]|qualifikationsphase|abitur|abi)(?![\p{L}\d])/giu, stufen: () => ['sek2'] },
+  { muster: /(^|[^\p{L}])(klasse|kl\.?|jahrgang|jg\.?|jgst\.?)\s*(\d{1,2})[a-f]?(?![\p{L}\d])/giu, stufen: (m) => [m[3]] },
+  { muster: /(^|[^\p{L}\d])(\d{1,2})[a-f]?(?![\p{L}\d])/giu, stufen: (m) => [m[2]] },
+]
+
+function stufeAusZahl(z: string): string | null {
+  const n = Number(z)
+  if (n >= 5 && n <= 11) return String(n)
+  if (n === 12 || n === 13) return 'sek2'
+  return null
+}
+
+/**
+ * Vorschlag für die Ordnung eines Quizzes aus seinem alten Ordnerpfad.
+ * Fach aus Fachnamen (Bio, Sport, sonst „Sonstige“), Jahrgänge aus Klassenangaben,
+ * Thema = der tiefste Ordnerteil, der nach Abzug von Fach und Jahrgang übrig bleibt.
+ */
+export function ordnungAusOrdner(pfad: string | null): Ordnung {
+  if (!pfad) return OHNE_ORDNUNG
+  const teile = pfad.split('/').map((t) => t.trim()).filter(Boolean)
+  const fach = FACH_WOERTER.find((f) => f.muster.test(pfad))?.fach ?? THEMEN_HINWEISE.find((f) => f.muster.test(pfad))?.fach ?? null
+  const stufen: string[] = []
+  const reste = teile.map((teil) => {
+    let rest = teil
+    for (const f of FACH_WOERTER) if (f.entfernen) rest = rest.replace(new RegExp(f.muster.source, 'giu'), '$1')
+    for (const s of STUFEN_MUSTER) {
+      rest = rest.replace(s.muster, (...args) => {
+        const m = args.slice(0, -2) as unknown as RegExpMatchArray
+        for (const z of s.stufen(m)) {
+          const st = /^\d+$/.test(z) ? stufeAusZahl(z) : z
+          if (st) stufen.push(st)
+          else return args[0] // Zahl ist kein Jahrgang (z. B. „Kapitel 3“): stehen lassen
+        }
+        return m[1] ?? ''
+      })
+    }
+    return rest.replace(/[\s,;:·/().+&-]+/g, ' ').trim()
+  })
+  const thema = [...reste].reverse().find((r) => r.length > 0) ?? null
+  return pruefeOrdnungSanft({ fach, stufen, thema: thema ? thema.slice(0, MAX_THEMA).trim() : null })
+}

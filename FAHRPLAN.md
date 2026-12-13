@@ -19,6 +19,7 @@ Stand: November 2026. ✅ = fertig, 🔨 = in Arbeit, ⏳ = geplant
 - ✅ Etappe 21 (SQL `025`, veröffentlicht 13.12.2026): Ordner nach **Fach › Jahrgang › Thema** wie bei den Lernangeboten
   statt freier Ordner – Baum links, Brotkrumen, Kacheln, „⋯ → Einordnen“ (Fach, mehrere Jahrgänge, Thema frei mit
   Vorschlägen); neues/importiertes Quiz landet im geöffneten Ordner. Gleiches in Klassenfunk (SQL `kf_003`).
+- ✅ Etappe 22 (ohne SQL, noch nicht veröffentlicht): „Alte Ordner übernehmen“ – Vorschläge aus den alten Ordnernamen mit Vorschau.
 
 ## Frageneditor (Etappe 4 ✅ veröffentlicht · Etappe 5 Medien ✅ veröffentlicht · Etappe 15 ✅ SQL `014`, noch nicht veröffentlicht)
 | Nr. | Fragetyp | Interner Name | Punkte | Etappe |

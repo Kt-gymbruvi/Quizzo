@@ -3,6 +3,11 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
+## Etappe 22: Alte Ordner übernehmen – 13.12.2026 (Zweig `claude/laughing-tesla-si9m3j`, nicht veröffentlicht)
+- Hinweis über „Meine Quizze“, solange Quizze einen alten Ordner haben und noch nicht eingeordnet sind; „Alte Ordner übernehmen …“ zeigt pro Quiz den Vorschlag (abwählbar) und ordnet die gewählten über RLS ein (nur eigene, nur nicht eingeordnete). Keine Migration.
+- `ordnungAusOrdner()` in `src/lib/ordnung.ts`: Fach aus Fachnamen (Bio/Biologie, Sport, andere Fächer → Sonstige) oder typischen Themen (Evolution, Volleyball …), Jahrgänge aus „Klasse 7“, „7b“, „Jg. 8“, „12/13“, Oberstufe (11 + 12/13), E-Phase, Q1/Q2; Thema = tiefster übrig bleibender Ordnerteil.
+- Tests: 14 neue (Übersetzung, Dialog); 417 grün, Build grün; im Chromium mit Beispieldaten angesehen. Nicht geprüft: die echten Ordnernamen der Lehrkraft.
+
 ## Etappe 21: Ordner nach Fach › Jahrgang › Thema – 13.12.2026 (veröffentlicht, SQL 025 ausgeführt)
 - „Meine Quizze“ ordnet nach Fach › Jahrgang › Thema wie die Lernangebote (Baum links, Brotkrumen, Kacheln der nächsten Ebene). „⋯ → Einordnen“: Fach, mehrere Jahrgänge, Thema frei (Vorschläge aus benutzten Themen; früherer Ordnername als Vorschlag). Neues Quiz („+ Neues Quiz“ per Adressparameter), Import und Kopie landen im geöffneten Ordner bzw. behalten die Ordnung. Die freien Ordner (`ordner.ts`, Unterordner, leere Ordner im localStorage) sind entfernt; die Spalte `ordner` bleibt in der Datenbank.
 - Neu `src/lib/ordnung.ts`, Migration **025** (Spalten `fach`, `stufen`, `thema`, mit Prüfungen). Ohne 025 lädt die Liste weiter, Einordnen meldet die fehlende Migration.
