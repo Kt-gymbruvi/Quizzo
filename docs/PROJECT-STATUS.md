@@ -3,11 +3,11 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
-## Etappe 21: Ordner nach Fach › Jahrgang › Thema – 13.12.2026 (Zweig `claude/laughing-tesla-si9m3j`, nicht veröffentlicht)
+## Etappe 21: Ordner nach Fach › Jahrgang › Thema – 13.12.2026 (veröffentlicht, SQL 025 ausgeführt)
 - „Meine Quizze“ ordnet nach Fach › Jahrgang › Thema wie die Lernangebote (Baum links, Brotkrumen, Kacheln der nächsten Ebene). „⋯ → Einordnen“: Fach, mehrere Jahrgänge, Thema frei (Vorschläge aus benutzten Themen; früherer Ordnername als Vorschlag). Neues Quiz („+ Neues Quiz“ per Adressparameter), Import und Kopie landen im geöffneten Ordner bzw. behalten die Ordnung. Die freien Ordner (`ordner.ts`, Unterordner, leere Ordner im localStorage) sind entfernt; die Spalte `ordner` bleibt in der Datenbank.
 - Neu `src/lib/ordnung.ts`, Migration **025** (Spalten `fach`, `stufen`, `thema`, mit Prüfungen). Ohne 025 lädt die Liste weiter, Einordnen meldet die fehlende Migration.
 - Tests: neue `ordnung.test.tsx` (Logik, Baum, Einordnen, Editor, ohne Migration), 2 SQL-Tests; `unterordner.test.tsx` entfernt, `ordner-zeitlimit.test.tsx` angepasst. 403 Tests grün, Build grün. Im Chromium (1180 × 820, Attrappe statt Server) angesehen. Nicht geprüft: echtes Supabase, Safari/iPad.
-- **Vor dem Veröffentlichen:** Lehrkraft führt 025 (und `kf_003` für Klassenfunk) im SQL Editor aus. Bestehende Quizze stehen danach unter „Ohne Fach“ und müssen einmal eingeordnet werden.
+- Migration 025 und kf_003 laut Lehrkraft am 13.12.2026 ausgeführt. Bestehende Quizze stehen danach unter „Ohne Fach“ und müssen einmal eingeordnet werden.
 
 ## Rückweg zur Tafel auch in der Übersicht – 12.12.2026
 - Kam die Lehrkraft aus der Lehrraum-Tafel (`?tafel=` in diesem Tab), zeigt jetzt auch die Kopfzeile der Quiz-Übersicht, des Editors und der übrigen Lehrkraft-Seiten (`LehrkraftKopf`) „‹ Tafel“ – vorher nur die Beamer-Ansicht eines Spiels. Keine Migration.
