@@ -22,16 +22,19 @@ function rpcAntworten(antworten: Record<string, Antwort>) {
   })
 }
 
-const quiz = (id: string, titel: string, ordner: string | null, geaendert = '2026-11-06T10:00:00Z', benutzt: string | null = null) => ({
+const quiz = (id: string, titel: string, fach: string | null, geaendert = '2026-11-06T10:00:00Z', benutzt: string | null = null) => ({
   id,
   titel,
   geaendert_am: geaendert,
-  ordner,
+  ordner: null,
+  fach,
+  stufen: [],
+  thema: null,
   zuletzt_benutzt: benutzt,
   fragen: [{ count: 3 }],
 })
 
-describe('Meine Quizze: Ordner, Suche, Sortierung', () => {
+describe('Meine Quizze: Fächer, Suche, Sortierung', () => {
   beforeEach(() => {
     setzeFakeZurueck(eingeloggteSession())
     localStorage.clear()
@@ -39,25 +42,25 @@ describe('Meine Quizze: Ordner, Suche, Sortierung', () => {
   })
 
   const liste = [
-    quiz('q1', 'Bruchrechnung', 'Mathe 7b', '2026-11-01T10:00:00Z', '2026-11-06T09:00:00Z'),
-    quiz('q2', 'Prozentrechnung', 'Mathe 7b', '2026-11-05T10:00:00Z'),
-    quiz('q3', 'Zellbiologie', 'Bio 9', '2026-11-03T10:00:00Z'),
+    quiz('q1', 'Bruchrechnung', 'sonstige', '2026-11-01T10:00:00Z', '2026-11-06T09:00:00Z'),
+    quiz('q2', 'Prozentrechnung', 'sonstige', '2026-11-05T10:00:00Z'),
+    quiz('q3', 'Zellbiologie', 'bio', '2026-11-03T10:00:00Z'),
     quiz('q4', 'Ankommen', null, '2026-11-02T10:00:00Z'),
   ]
   const titel = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
 
-  it('zeigt Ordner mit Anzahl und filtert nach Ordner und Suchbegriff', async () => {
+  it('zeigt Fächer mit Anzahl und filtert nach Fach und Suchbegriff', async () => {
     fakeSupabase.from.mockImplementation(() => abfrage({ data: liste, error: null }))
     renderApp('/leiten')
     const ordner = await screen.findByRole('navigation', { name: 'Ordner' })
     expect(within(ordner).getByRole('button', { name: /Alle Quizze\s*4/ })).toBeInTheDocument()
-    expect(within(ordner).getByRole('button', { name: /Bio 9\s*1/ })).toBeInTheDocument()
-    expect(within(ordner).getByRole('button', { name: /Ohne Ordner\s*1/ })).toBeInTheDocument()
+    expect(within(ordner).getByRole('button', { name: /Biologie\s*1/ })).toBeInTheDocument()
+    expect(within(ordner).getByRole('button', { name: /Ohne Fach\s*1/ })).toBeInTheDocument()
     // zuletzt bearbeitet zuerst
     expect(titel()).toEqual(['Prozentrechnung', 'Zellbiologie', 'Ankommen', 'Bruchrechnung'])
 
-    await userEvent.click(within(ordner).getByRole('button', { name: /Mathe 7b/ }))
-    expect(screen.getByRole('heading', { level: 2, name: 'Mathe 7b' })).toBeInTheDocument()
+    await userEvent.click(within(ordner).getByRole('button', { name: /Sonstige Fächer/ }))
+    expect(screen.getByRole('heading', { level: 2, name: 'Sonstige Fächer' })).toBeInTheDocument()
     expect(titel()).toEqual(['Prozentrechnung', 'Bruchrechnung'])
 
     await userEvent.click(within(ordner).getByRole('button', { name: /Alle Quizze/ }))
@@ -77,26 +80,6 @@ describe('Meine Quizze: Ordner, Suche, Sortierung', () => {
     renderApp('/leiten')
     await screen.findByRole('navigation', { name: 'Ordner' })
     expect(screen.getByLabelText('Sortieren')).toHaveValue('benutzt')
-  })
-
-  it('legt ein Quiz über das ⋯-Menü in einen neuen Ordner', async () => {
-    const aufrufe: { tabelle: string; kette: ReturnType<typeof abfrage> }[] = []
-    fakeSupabase.from.mockImplementation((tabelle: string) => {
-      const kette = abfrage({ data: liste, error: null })
-      aufrufe.push({ tabelle, kette })
-      return kette
-    })
-    renderApp('/leiten')
-    await userEvent.click(await screen.findByRole('button', { name: 'Weitere Aktionen für Ankommen' }))
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Ankommen in Ordner legen' }))
-    const dialog = screen.getByRole('dialog', { name: 'In Ordner legen' })
-    await userEvent.type(within(dialog).getByLabelText('Name des neuen Ordners'), '  Klasse   5a ')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
-    const update = aufrufe.find((a) => a.kette.update.mock.calls.length)!
-    expect(update.tabelle).toBe('quizze')
-    expect(update.kette.update).toHaveBeenCalledWith({ ordner: 'Klasse 5a' })
-    expect(update.kette.eq).toHaveBeenCalledWith('id', 'q4')
-    expect(await screen.findByText('„Ankommen“ liegt jetzt im Ordner „Klasse 5a“.')).toBeInTheDocument()
   })
 
   it('verteilte Aufgaben stehen in einem eigenen Reiter', async () => {

@@ -122,6 +122,24 @@ describe('Datenbank', () => {
     })
   })
 
+  describe('Quizze: Fach, Jahrgang, Thema (Migration 025)', () => {
+    it('Lehrkraft ordnet eigene Quizze ein, fremde nicht', async () => {
+      await als(db, A, 'update public.quizze set fach = $1, stufen = $2, thema = $3 where id = $4', ['bio', ['7', 'sek2'], 'Evolution', quizId])
+      await als(db, B, "update public.quizze set fach = 'sport', thema = 'Gehackt' where id = $1", [quizId])
+      expect(await als(db, A, 'select fach, stufen, thema from public.quizze where id = $1', [quizId])).toEqual([{ fach: 'bio', stufen: ['7', 'sek2'], thema: 'Evolution' }])
+      await als(db, A, "update public.quizze set fach = null, stufen = '{}', thema = null where id = $1", [quizId])
+    })
+    it('nimmt nur gültige Angaben an', async () => {
+      const setze = (spalte: string, wert: unknown) => als(db, A, `update public.quizze set ${spalte} = $1 where id = $2`, [wert, quizId])
+      await expect(setze('fach', 'Bio!')).rejects.toThrow(/check/)
+      await expect(setze('stufen', ['7 a'])).rejects.toThrow(/check/)
+      await expect(setze('stufen', Array.from({ length: 13 }, (_, i) => String(i)))).rejects.toThrow(/check/)
+      await expect(setze('thema', 'x'.repeat(61))).rejects.toThrow(/check/)
+      await expect(setze('thema', ' Evolution')).rejects.toThrow(/check/)
+      await expect(setze('thema', '')).rejects.toThrow(/check/)
+    })
+  })
+
   describe('Lernangebote auf der Webseite (Migration 009)', () => {
     const zeile = (ordner: string, extra: Record<string, unknown> = {}) => ({ ordner, titel: 'Titel', text: 'Erklärung', fach: 'bio', stufen: ['7'], ...extra })
     const einfuegen = (wer: typeof A, z: ReturnType<typeof zeile>) =>

@@ -1,25 +1,36 @@
 import { db } from './supabase.ts'
 import { bereinigeFrage, type Frage } from './fragetypen.ts'
 import { pfadeIn, raeumeMedienAuf } from './medien.ts'
-import { MAX_LAENGE, liegtIn, ordnerPfad, umbenannt } from './ordner.ts'
+import { pruefeOrdnung, type Ordnung } from './ordnung.ts'
 
-export type QuizUebersicht = {
+export type QuizUebersicht = Ordnung & {
   id: string
   titel: string
   geaendert_am: string
   anzahlFragen: number
-  /** Ordner (null = ohne Ordner) */
+  /** früherer freier Ordner (Migration 008) – nur noch als Hinweis beim Einordnen */
   ordner: string | null
   /** zuletzt gespielt oder als Aufgabe verteilt */
   zuletztBenutzt: string | null
 }
 
-type QuizZeile = { id: string; titel: string; geaendert_am: string; ordner?: string | null; zuletzt_benutzt?: string | null; fragen: { count: number }[] | null }
+type QuizZeile = {
+  id: string
+  titel: string
+  geaendert_am: string
+  ordner?: string | null
+  zuletzt_benutzt?: string | null
+  fach?: string | null
+  stufen?: string[] | null
+  thema?: string | null
+  fragen: { count: number }[] | null
+}
 
 export async function ladeQuizze(): Promise<QuizUebersicht[]> {
   const abfrage = (spalten: string) => db().from('quizze').select(spalten).order('geaendert_am', { ascending: false })
-  let { data, error } = await abfrage('id, titel, geaendert_am, ordner, zuletzt_benutzt, fragen(count)')
-  // Datenbank noch ohne Migration 008 (Ordner): ohne die neuen Spalten laden
+  let { data, error } = await abfrage('id, titel, geaendert_am, ordner, zuletzt_benutzt, fach, stufen, thema, fragen(count)')
+  // Datenbank noch ohne Migration 025 (Fach/Jahrgang/Thema) bzw. 008 (Ordner): ohne die neuen Spalten laden
+  if (error && /fach|stufen|thema/.test(error.message ?? '')) ({ data, error } = await abfrage('id, titel, geaendert_am, ordner, zuletzt_benutzt, fragen(count)'))
   if (error && /ordner|zuletzt_benutzt/.test(error.message ?? '')) ({ data, error } = await abfrage('id, titel, geaendert_am, fragen(count)'))
   if (error) throw error
   return ((data ?? []) as unknown as QuizZeile[]).map((q) => ({
@@ -29,37 +40,22 @@ export async function ladeQuizze(): Promise<QuizUebersicht[]> {
     anzahlFragen: q.fragen?.[0]?.count ?? 0,
     ordner: q.ordner ?? null,
     zuletztBenutzt: q.zuletzt_benutzt ?? null,
+    fach: q.fach ?? null,
+    stufen: q.stufen ?? [],
+    thema: q.thema ?? null,
   }))
 }
 
-/** Prüft einen Ordnerpfad (z. B. „Oberstufe/Evolution“) und liefert ihn bereinigt; leer = ohne Ordner. */
-export function pruefeOrdner(ordner: string | null): string | null {
-  const pfad = ordnerPfad(ordner)
-  if (pfad && pfad.length > MAX_LAENGE)
-    throw new Error(`Der Ordnername ist zu lang: höchstens ${MAX_LAENGE} Zeichen, übergeordnete Ordner mitgezählt.`)
-  return pfad
-}
-
-/** Quiz in einen Ordner legen (null = aus dem Ordner nehmen). Das Änderungsdatum bleibt. */
-export async function verschiebeQuiz(id: string, ordner: string | null) {
-  const { error } = await db().from('quizze').update({ ordner: pruefeOrdner(ordner) }).eq('id', id)
-  if (error) throw error
-}
-
-/**
- * Ordner umbenennen oder verschieben (`neu` ist der ganze neue Pfad), mit `neu = null` auflösen.
- * Unterordner wandern mit; Quizze bleiben immer erhalten.
- */
-export async function aendereOrdner(quizze: { id: string; ordner: string | null }[], alt: string, neu: string | null) {
-  const ziel = pruefeOrdner(neu)
-  if (ziel && liegtIn(ziel, alt) && ziel !== alt) throw new Error('Ein Ordner kann nicht in sich selbst verschoben werden.')
-  const aenderungen = quizze.flatMap((q) => {
-    const o = umbenannt(q.ordner, alt, ziel)
-    return o === undefined ? [] : [{ id: q.id, ordner: pruefeOrdner(o) }]
-  })
-  const ergebnisse = await Promise.all(aenderungen.map((a) => db().from('quizze').update({ ordner: a.ordner }).eq('id', a.id)))
-  const fehler = ergebnisse.find((e) => e.error)?.error
-  if (fehler) throw fehler
+/** Quiz einordnen (Fach, Jahrgänge, Thema). Das Änderungsdatum bleibt. Liefert die bereinigte Ordnung. */
+export async function ordneQuizEin(id: string, ordnung: Ordnung): Promise<Ordnung> {
+  const o = pruefeOrdnung(ordnung)
+  const { error } = await db().from('quizze').update({ fach: o.fach, stufen: o.stufen, thema: o.thema }).eq('id', id)
+  if (error) {
+    if (/fach|stufen|thema/.test(error.message ?? ''))
+      throw new Error('Die Datenbank kennt Fach, Jahrgang und Thema noch nicht – bitte Migration 025 im Supabase SQL Editor ausführen.')
+    throw error
+  }
+  return o
 }
 
 /** Merkt sich „zuletzt benutzt“ (zum Sortieren). Fehler sind egal. */

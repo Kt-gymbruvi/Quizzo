@@ -36,7 +36,8 @@ Neue Entscheidungen oben anfügen: Datum/Etappe, Entscheidung, Grund, verworfene
 - Lehrkraft-Ansicht für iPad quer am Beamer, Schüleransicht für Handy hoch.
 
 ## Daten- und Codeentscheidungen
-- **Ordner als Textpfad** (`quizze.ordner`, „/“ für Unterordner) statt eigener Tabelle: einfacher, keine neue SQL-Datei für Unterordner nötig; leere Ordner merkt sich nur das Gerät.
+- ~~Ordner als Textpfad~~ (`quizze.ordner`, Etappe 9) – abgelöst in Etappe 21, die Spalte bleibt nur als Hinweis beim Einordnen.
+- **Ordnung Fach › Jahrgang › Thema** (Etappe 21, Migration 025, 13.12.2026; Wunsch der Lehrkraft: „wie bei den Lernangeboten“): Spalten `fach`, `stufen` (mehrere Jahrgänge), `thema` an `quizze` – gleiche Kennungen wie `lernangebote` (bio, sport, sonstige; 5–11, sek2). Ersetzt die freien Ordner (Lehrkraft hat „ersetzen“ gewählt). Thema ist **freier Text** mit Vorschlägen (statt fester Liste), weil Sport und andere Fächer andere Themen brauchen. Ein Quiz für mehrere Jahrgänge erscheint in jedem davon. Klassenfunk macht es genauso (eigene Kopie von `ordnung.ts`, kein geteilter Code).
 - **Fragen als `typ` + JSON `inhalt`**, geprüft von `frage_gueltig()`: neue Fragetypen ohne Tabellenumbau.
 - **Teamwertung = Durchschnitt** der Mitglieder: fair bei ungleich großen Teams.
 - **Schwierigkeit optional** (ohne Angabe = mittel), damit alte Quizze unverändert funktionieren.

@@ -3,6 +3,12 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
+## Etappe 21: Ordner nach Fach › Jahrgang › Thema – 13.12.2026 (Zweig `claude/laughing-tesla-si9m3j`, nicht veröffentlicht)
+- „Meine Quizze“ ordnet nach Fach › Jahrgang › Thema wie die Lernangebote (Baum links, Brotkrumen, Kacheln der nächsten Ebene). „⋯ → Einordnen“: Fach, mehrere Jahrgänge, Thema frei (Vorschläge aus benutzten Themen; früherer Ordnername als Vorschlag). Neues Quiz („+ Neues Quiz“ per Adressparameter), Import und Kopie landen im geöffneten Ordner bzw. behalten die Ordnung. Die freien Ordner (`ordner.ts`, Unterordner, leere Ordner im localStorage) sind entfernt; die Spalte `ordner` bleibt in der Datenbank.
+- Neu `src/lib/ordnung.ts`, Migration **025** (Spalten `fach`, `stufen`, `thema`, mit Prüfungen). Ohne 025 lädt die Liste weiter, Einordnen meldet die fehlende Migration.
+- Tests: neue `ordnung.test.tsx` (Logik, Baum, Einordnen, Editor, ohne Migration), 2 SQL-Tests; `unterordner.test.tsx` entfernt, `ordner-zeitlimit.test.tsx` angepasst. 403 Tests grün, Build grün. Im Chromium (1180 × 820, Attrappe statt Server) angesehen. Nicht geprüft: echtes Supabase, Safari/iPad.
+- **Vor dem Veröffentlichen:** Lehrkraft führt 025 (und `kf_003` für Klassenfunk) im SQL Editor aus. Bestehende Quizze stehen danach unter „Ohne Fach“ und müssen einmal eingeordnet werden.
+
 ## Rückweg zur Tafel auch in der Übersicht – 12.12.2026
 - Kam die Lehrkraft aus der Lehrraum-Tafel (`?tafel=` in diesem Tab), zeigt jetzt auch die Kopfzeile der Quiz-Übersicht, des Editors und der übrigen Lehrkraft-Seiten (`LehrkraftKopf`) „‹ Tafel“ – vorher nur die Beamer-Ansicht eines Spiels. Keine Migration.
 - Tests: 2 neue in `lehrkraft.test.tsx`; 402 Tests grün, Build grün. Nicht im Browser und nicht am iPad geprüft.
@@ -21,7 +27,7 @@ Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
 ## Implementiert und veröffentlicht
 - **Lehrkraft:** Anmeldung nur für eingeladene Konten, Passwort ändern/setzen (Einladungs-/Reset-Link `#/passwort`).
-- **Quizze:** Editor mit neun Fragetypen (`auswahl`, `wahrfalsch`, `freitext`, `reihenfolge`, `zuordnung`, `umfrage`/`wortwolke`, `offen`, `schieberegler`, `folie`), Punkte pro Frage, Zeitlimit, Schwierigkeit (leicht/mittel/schwer), Medien (Bild/Audio/Video hochladen oder YouTube, optional Ausschnitt; nur am Beamer). Import/Export als JSON (`docs/QUIZ-DATEIFORMAT.md`), Kopieren von Quizzen und Fragen. „Meine Quizze“ mit Ordnern/Unterordnern, Suche, Sortierung.
+- **Quizze:** Editor mit neun Fragetypen (`auswahl`, `wahrfalsch`, `freitext`, `reihenfolge`, `zuordnung`, `umfrage`/`wortwolke`, `offen`, `schieberegler`, `folie`), Punkte pro Frage, Zeitlimit, Schwierigkeit (leicht/mittel/schwer), Medien (Bild/Audio/Video hochladen oder YouTube, optional Ausschnitt; nur am Beamer). Import/Export als JSON (`docs/QUIZ-DATEIFORMAT.md`), Kopieren von Quizzen und Fragen. „Meine Quizze“ mit Ordnern/Unterordnern, Suche, Sortierung (Ordner ab Etappe 21: Fach › Jahrgang › Thema).
 - **Live-Spiel:** PIN + QR, Lobby, Countdown, Auswertung, Endstand; Modi klassisch und Team (2–6 Teams, Durchschnittswertung); Turnier (weitere Runde mit anderem Quiz); Wieder-Einsteigen nach „Zurück“; Beamer und Handy ohne Scrollen (`<Einpassen>`).
 - **Aufgaben ohne Live-Spiel:** Selbstlernen (anonym), Hausaufgabe (Spitzname, Frist ≤ 14 Tage, CSV-Export), Prüfung (Pseudonym-Codes zum Ausdrucken); optional Zeitlimit pro Frage.
 - **Wiederholung:** falsch beantwortete Fragen nur auf dem Schülerhandy (`#/wiederholen`).
@@ -46,7 +52,7 @@ src/pages/            Startseite, Mitspielen, Aufgabe, Wiederholen, Buzzer, Quiz
 src/pages/lehrkraft/  Anmelden, Passwort, QuizListe, QuizEditor (+ editor/), SpielStarten, SpielLeiten,
                       SpielDiagnose, Aufgabe*, Duell, DuellEinrichten
 src/spiel/            Beamer.tsx, Handy.tsx, HotspotBild.tsx, KlassenBalken.tsx
-src/lib/              supabase, auth, quizze, spiel, aufgaben, fragetypen, medien, ordner, teams,
+src/lib/              supabase, auth, quizze, spiel, aufgaben, fragetypen, medien, ordnung, teams,
                       wiederholung, duell, buzzer, antwortStil, schluessel, mischen, diagnose
 src/test/             UI-Tests (fakeSupabase), sql/ (PGlite)
 supabase/             EINRICHTUNG.md, migrations/001–016

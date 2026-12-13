@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Knopf, LehrkraftKopf, Meldung, ZurueckLink } from '../../components.tsx'
 import { FRAGETYPEN, SCHWIERIGKEITEN, TYP_REIHENFOLGE, ZEITLIMITS, mitPunkten, neueFrage, pruefeQuiz, vonHand, wechsleTyp, type Frage, type FrageTyp, type Punkte, type Schwierigkeit } from '../../lib/fragetypen.ts'
-import { ladeQuiz, speichereQuiz } from '../../lib/quizze.ts'
+import { ladeQuiz, ordneQuizEin, speichereQuiz } from '../../lib/quizze.ts'
+import { istLeer, ordnungAusParameter } from '../../lib/ordnung.ts'
 import { fehlerText } from '../../lib/supabase.ts'
 import { FrageFelder } from './editor/FrageFelder.tsx'
 import { MedienFeld } from './editor/MedienFeld.tsx'
@@ -14,6 +15,8 @@ export default function QuizEditor() {
   const { id } = useParams()
   const istNeu = id === 'neu' || !id
   const navigate = useNavigate()
+  // „+ Neues Quiz“ in einem geöffneten Ordner: Fach/Jahrgang/Thema kommen als Parameter mit
+  const [params] = useSearchParams()
 
   const [titel, setTitel] = useState('')
   const [fragen, setFragen] = useState<Frage[]>(istNeu ? [neueFrage()] : [])
@@ -73,6 +76,8 @@ export default function QuizEditor() {
       const neueId = await speichereQuiz(istNeu ? null : id!, titel, fragen)
       setGespeichert(true)
       void raeumeMedienAuf(gesehenePfade.current)
+      const ordnung = ordnungAusParameter(params)
+      if (istNeu && !istLeer(ordnung)) await ordneQuizEin(neueId, ordnung).catch(() => undefined)
       if (istNeu) navigate(`/leiten/quiz/${neueId}`, { replace: true })
     } catch (err) {
       setFehler([fehlerText(err)])

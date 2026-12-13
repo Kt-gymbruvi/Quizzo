@@ -2,17 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Knopf, LehrkraftKopf, Meldung } from '../../components.tsx'
 import { exportiereQuiz, importiereQuiz, pruefeQuiz } from '../../lib/fragetypen.ts'
-import {
-  aendereOrdner,
-  ladeQuiz,
-  ladeQuizze,
-  loescheQuiz,
-  merkeBenutzt,
-  pruefeOrdner,
-  speichereQuiz,
-  verschiebeQuiz,
-  type QuizUebersicht,
-} from '../../lib/quizze.ts'
+import { ladeQuiz, ladeQuizze, loescheQuiz, merkeBenutzt, ordneQuizEin, speichereQuiz, type QuizUebersicht } from '../../lib/quizze.ts'
 import { erstelleSpiel, type Spielmodus } from '../../lib/spiel.ts'
 import { SpielStarten } from './SpielStarten.tsx'
 import { DuellEinrichten } from './DuellEinrichten.tsx'
@@ -21,7 +11,28 @@ import { AufgabeErstellen } from './AufgabeErstellen.tsx'
 import { AufgabenUebersicht } from './AufgabenUebersicht.tsx'
 import { erstelleAufgabe, type Aufgabenmodus } from '../../lib/aufgaben.ts'
 import { fehlerText } from '../../lib/supabase.ts'
-import { MAX_LAENGE, TRENNER, alleOrdner, elternOrdner, liegtIn, ordnerAnzeige, ordnerName, ordnerPfad, ordnerTeile, umbenannt, unterordner } from '../../lib/ordner.ts'
+import {
+  ALLE,
+  FAECHER,
+  MAX_THEMA,
+  OHNE,
+  STUFEN,
+  faecherIn,
+  fachName,
+  fachSymbol,
+  istLeer,
+  ordnungAlsParameter,
+  ordnungAusWahl,
+  ordnungKurz,
+  passt,
+  stufeName,
+  stufenIn,
+  themaBereinigt,
+  themenIn,
+  wahlTeile,
+  type Ordnung,
+  type Wahl,
+} from '../../lib/ordnung.ts'
 
 const datumFormat = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -36,21 +47,19 @@ const SORTIERUNGEN: { wert: Sortierung; text: string }[] = [
   { wert: 'name', text: 'Name (A–Z)' },
 ]
 
-/** Ordner-Auswahl: null = alle Quizze, '' = ohne Ordner, sonst der Ordnerpfad (z. B. „Oberstufe/Evolution“) */
-type OrdnerWahl = string | null
-
-// Gewählter Ordner und Sortierung bleiben auf diesem Gerät gemerkt (nur Bequemlichkeit)
+// Gewählter Ordner (Fach › Jahrgang › Thema) und Sortierung bleiben auf diesem Gerät gemerkt (nur Bequemlichkeit)
 const SPEICHER = 'quizzo-quizliste'
-function gemerkt(): { ordner: OrdnerWahl; sortierung: Sortierung; leer: string[] } {
+const textOderNull = (x: unknown) => (typeof x === 'string' && x.length <= 60 ? x : null)
+function gemerkt(): { wahl: Wahl; sortierung: Sortierung } {
   try {
     const g = JSON.parse(localStorage.getItem(SPEICHER) ?? '{}')
+    const w = g.wahl ?? {}
     return {
-      ordner: typeof g.ordner === 'string' ? g.ordner : null,
+      wahl: { fach: textOderNull(w.fach), stufe: textOderNull(w.stufe), thema: textOderNull(w.thema) },
       sortierung: SORTIERUNGEN.some((s) => s.wert === g.sortierung) ? g.sortierung : 'geaendert',
-      leer: Array.isArray(g.leer) ? g.leer.filter((x: unknown) => typeof x === 'string').slice(0, 50) : [],
     }
   } catch {
-    return { ordner: null, sortierung: 'geaendert', leer: [] }
+    return { wahl: ALLE, sortierung: 'geaendert' }
   }
 }
 
@@ -68,14 +77,11 @@ export default function QuizListe() {
   const [aufgabeDialog, setAufgabeDialog] = useState<{ quiz: QuizUebersicht; medien: boolean } | null>(null)
   const [aufgabeLaeuft, setAufgabeLaeuft] = useState(false)
   const [aufgabenStand, setAufgabenStand] = useState(0)
-  const [verschieben, setVerschieben] = useState<QuizUebersicht | null>(null)
+  const [einordnen, setEinordnen] = useState<QuizUebersicht | null>(null)
   // Klassen-Duell: abgehakte Quizze (null = nicht im Auswahlmodus), Reihenfolge = Kategorien
   const [duellWahl, setDuellWahl] = useState<string[] | null>(null)
   const [duellDialog, setDuellDialog] = useState(false)
-  const [ordnerZiel, setOrdnerZiel] = useState<string | null>(null)
-  const [ordner, setOrdner] = useState<OrdnerWahl>(() => gemerkt().ordner)
-  // Neu angelegte, noch leere Ordner merkt sich nur dieses Gerät – bis ein Quiz darin liegt
-  const [leereOrdner, setLeereOrdner] = useState<string[]>(() => gemerkt().leer)
+  const [wahl, setWahl] = useState<Wahl>(() => gemerkt().wahl)
   const [sortierung, setSortierung] = useState<Sortierung>(() => gemerkt().sortierung)
   const [suche, setSuche] = useState('')
   const navigate = useNavigate()
@@ -83,11 +89,11 @@ export default function QuizListe() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SPEICHER, JSON.stringify({ ordner, sortierung, leer: leereOrdner }))
+      localStorage.setItem(SPEICHER, JSON.stringify({ wahl, sortierung }))
     } catch {
       /* egal */
     }
-  }, [ordner, sortierung, leereOrdner])
+  }, [wahl, sortierung])
 
   const laden = useCallback(() => {
     ladeQuizze()
@@ -100,27 +106,46 @@ export default function QuizListe() {
 
   useEffect(laden, [laden])
 
-  // Alle Ordner samt übergeordneten, als Baum sortiert; Anzahl zählt Unterordner mit
-  const ordnerListe = useMemo(() => alleOrdner([...(quizze ?? []).map((q) => q.ordner), ...leereOrdner]), [quizze, leereOrdner])
-  const anzahlIn = (o: string) => (quizze ?? []).filter((q) => liegtIn(q.ordner, o)).length
-  const ohneOrdner = (quizze ?? []).filter((q) => !q.ordner).length
+  const alle = useMemo(() => quizze ?? [], [quizze])
+  const anzahl = (w: Wahl) => alle.filter((q) => passt(q, w)).length
 
-  // Gemerkter Ordner gibt es nicht mehr (z. B. aufgelöst): zum nächsten vorhandenen übergeordneten
+  // Gemerkte Auswahl passt zu keinem Quiz mehr (z. B. Thema umbenannt): eine Ebene höher
   useEffect(() => {
-    if (!quizze || !ordner || ordnerListe.includes(ordner)) return
-    let o: string | null = elternOrdner(ordner)
-    while (o && !ordnerListe.includes(o)) o = elternOrdner(o)
-    setOrdner(o)
-  }, [quizze, ordner, ordnerListe])
+    if (!quizze || (wahl.fach === null && wahl.stufe === null && wahl.thema === null)) return
+    if (quizze.some((q) => passt(q, wahl))) return
+    setWahl(wahl.thema !== null ? { ...wahl, thema: null } : wahl.stufe !== null ? { ...wahl, stufe: null } : ALLE)
+  }, [quizze, wahl])
 
-  const unterordnerHier = ordner ? unterordner(ordnerListe, ordner) : []
+  /** Die nächste Ebene unter der Auswahl (für Baum und Kacheln): Jahrgänge eines Fachs bzw. Themen eines Jahrgangs */
+  const kinder = useCallback(
+    (w: Wahl): { text: string; wahl: Wahl }[] => {
+      const darin = alle.filter((q) => passt(q, w))
+      if (w.fach === null) return []
+      if (w.stufe === null) {
+        const k: { text: string; wahl: Wahl }[] = stufenIn(darin).map((s) => ({ text: stufeName(s), wahl: { ...w, stufe: s } }))
+        if (k.length && darin.some((q) => !q.stufen.length)) k.push({ text: 'Ohne Jahrgang', wahl: { ...w, stufe: OHNE } })
+        return k
+      }
+      if (w.thema === null) {
+        const k = themenIn(darin).map((t) => ({ text: t, wahl: { ...w, thema: t } }))
+        if (k.length && darin.some((q) => !q.thema)) k.push({ text: 'Ohne Thema', wahl: { ...w, thema: OHNE } })
+        return k
+      }
+      return []
+    },
+    [alle],
+  )
+  const kacheln = kinder(wahl)
+  const ohneFach = alle.filter((q) => !q.fach).length
+  const alleThemen = useMemo(() => themenIn(alle), [alle])
+
   const sichtbar = useMemo(() => {
     const s = suche.trim().toLocaleLowerCase('de')
-    const liste = (quizze ?? []).filter((q) => {
-      // Im Ordner: nur was direkt darin liegt (Unterordner stehen als Kacheln darüber) – beim Suchen auch in Unterordnern
-      const passtOrdner = ordner === null || (ordner === '' ? !q.ordner : s ? liegtIn(q.ordner, ordner) : q.ordner === ordner)
-      return passtOrdner && (!s || q.titel.toLocaleLowerCase('de').includes(s) || q.ordner?.toLocaleLowerCase('de').includes(s))
-    })
+    const liste = (quizze ?? []).filter(
+      (q) =>
+        passt(q, wahl) &&
+        (!s || q.titel.toLocaleLowerCase('de').includes(s) || q.thema?.toLocaleLowerCase('de').includes(s) || (q.fach && fachName(q.fach).toLocaleLowerCase('de').includes(s))),
+    )
     const zeit = (d: string | null) => (d ? new Date(d).getTime() : 0)
     return liste.sort((a, b) =>
       sortierung === 'name'
@@ -129,7 +154,7 @@ export default function QuizListe() {
           ? zeit(b.zuletztBenutzt) - zeit(a.zuletztBenutzt) || zeit(b.geaendert_am) - zeit(a.geaendert_am)
           : zeit(b.geaendert_am) - zeit(a.geaendert_am),
     )
-  }, [quizze, ordner, suche, sortierung])
+  }, [quizze, wahl, suche, sortierung])
 
   function melde(text: string) {
     setFehler([])
@@ -186,7 +211,7 @@ export default function QuizListe() {
     try {
       const quiz = await ladeQuiz(q.id)
       const neu = await speichereQuiz(null, `${quiz.titel} (Kopie)`.slice(0, 200), quiz.fragen)
-      if (q.ordner && typeof neu === 'string') await verschiebeQuiz(neu, q.ordner).catch(() => undefined)
+      if (!istLeer(q) && typeof neu === 'string') await ordneQuizEin(neu, q).catch(() => undefined)
       melde(`„${q.titel}“ wurde kopiert.`)
       laden()
     } catch (err) {
@@ -224,8 +249,9 @@ export default function QuizListe() {
         return
       }
       const neu = await speichereQuiz(null, titel, ergebnis.fragen)
-      // Import landet im gerade geöffneten Ordner
-      if (ordner && typeof neu === 'string') await verschiebeQuiz(neu, ordner).catch(() => undefined)
+      // Import landet im gerade geöffneten Ordner (Fach/Jahrgang/Thema)
+      const ziel = ordnungAusWahl(wahl)
+      if (!istLeer(ziel) && typeof neu === 'string') await ordneQuizEin(neu, ziel).catch(() => undefined)
       melde(`„${titel}“ wurde importiert (${ergebnis.fragen.length} Fragen).`)
       laden()
     } catch (err) {
@@ -235,92 +261,18 @@ export default function QuizListe() {
 
   const fehlerMeldung = (err: unknown) => setFehler([err instanceof Error && !('code' in err) ? err.message : fehlerText(err)])
 
-  async function nachOrdner(q: QuizUebersicht, ziel: string | null) {
+  async function einordnenSpeichern(q: QuizUebersicht, o: Ordnung) {
     try {
-      const pfad = pruefeOrdner(ziel)
-      setVerschieben(null)
-      await verschiebeQuiz(q.id, pfad)
-      melde(pfad ? `„${q.titel}“ liegt jetzt im Ordner „${ordnerAnzeige(pfad)}“.` : `„${q.titel}“ liegt jetzt in keinem Ordner.`)
+      const neu = await ordneQuizEin(q.id, o)
+      setEinordnen(null)
+      melde(istLeer(neu) ? `„${q.titel}“ ist jetzt nicht eingeordnet.` : `„${q.titel}“ liegt jetzt in „${ordnungKurz(neu)}“.`)
       laden()
     } catch (err) {
       fehlerMeldung(err)
     }
   }
 
-  /** Leere Ordner wandern beim Umbenennen/Verschieben mit; beim Auflösen verschwindet der Ordner selbst */
-  function leereMitnehmen(alt: string, neu: string | null, aufloesen = false) {
-    setLeereOrdner((l) => [
-      ...new Set(
-        l.flatMap((o) => {
-          if (!liegtIn(o, alt)) return [o]
-          if (aufloesen && o === alt) return []
-          const n = umbenannt(o, alt, neu)
-          return n ? [n] : []
-        }),
-      ),
-    ])
-  }
-
-  function unterordnerAnlegen(eltern: string | null) {
-    const eingabe = window.prompt(eltern ? `Name des neuen Unterordners in „${ordnerName(eltern)}“:` : 'Name des neuen Ordners:')
-    const name = ordnerPfad(eingabe?.replaceAll(TRENNER, ' ') ?? '')
-    if (!name) return
-    const pfad = eltern ? `${eltern}${TRENNER}${name}` : name
-    try {
-      pruefeOrdner(pfad)
-    } catch (err) {
-      return fehlerMeldung(err)
-    }
-    if (!ordnerListe.includes(pfad)) setLeereOrdner((l) => [...l, pfad])
-    setOrdner(pfad)
-    melde(`Ordner „${name}“ angelegt. Lege Quizze über „⋯ → In Ordner legen“ hinein – leere Ordner merkt sich nur dieses Gerät.`)
-  }
-
-  async function ordnerUmbenennen(alt: string) {
-    const eltern = elternOrdner(alt)
-    const eingabe = window.prompt(`Neuer Name für den Ordner „${ordnerName(alt)}“:`, ordnerName(alt))
-    const name = ordnerPfad(eingabe?.replaceAll(TRENNER, ' ') ?? '')
-    if (!name || name === ordnerName(alt)) return
-    const neu = eltern ? `${eltern}${TRENNER}${name}` : name
-    try {
-      await aendereOrdner(quizze ?? [], alt, neu)
-      leereMitnehmen(alt, neu)
-      setOrdner(neu)
-      melde(`Der Ordner heißt jetzt „${name}“.`)
-      laden()
-    } catch (err) {
-      fehlerMeldung(err)
-    }
-  }
-
-  async function ordnerAufloesen(pfad: string) {
-    const eltern = elternOrdner(pfad)
-    const wohin = eltern ? `in „${ordnerName(eltern)}“` : 'ohne Ordner'
-    if (!window.confirm(`Ordner „${ordnerName(pfad)}“ auflösen? Die Quizze und Unterordner darin bleiben erhalten und liegen danach ${wohin}.`)) return
-    try {
-      await aendereOrdner(quizze ?? [], pfad, eltern)
-      leereMitnehmen(pfad, eltern, true)
-      setOrdner(eltern)
-      melde(`Der Ordner „${ordnerName(pfad)}“ wurde aufgelöst.`)
-      laden()
-    } catch (err) {
-      fehlerMeldung(err)
-    }
-  }
-
-  async function ordnerVerschieben(pfad: string, ziel: string | null) {
-    setOrdnerZiel(null)
-    const neu = ziel ? `${ziel}${TRENNER}${ordnerName(pfad)}` : ordnerName(pfad)
-    try {
-      await aendereOrdner(quizze ?? [], pfad, neu)
-      leereMitnehmen(pfad, neu)
-      setOrdner(neu)
-      melde(`Der Ordner „${ordnerName(pfad)}“ liegt jetzt ${ziel ? `in „${ordnerAnzeige(ziel)}“` : 'auf der obersten Ebene'}.`)
-      laden()
-    } catch (err) {
-      fehlerMeldung(err)
-    }
-  }
+  const teile = wahlTeile(wahl)
 
   return (
     <main className={`flex min-h-dvh flex-col gap-6 px-6 py-5 lg:px-10 ${duellWahl !== null ? 'pb-32' : ''}`}>
@@ -350,7 +302,7 @@ export default function QuizListe() {
             </Knopf>
             <input ref={dateiWahl} type="file" accept=".json,application/json" className="hidden" onChange={importieren} aria-label="Quiz-Datei importieren" />
             <Link
-              to="/leiten/quiz/neu"
+              to={`/leiten/quiz/neu${ordnungAlsParameter(ordnungAusWahl(wahl))}`}
               className="rounded-2xl bg-quizzo-yellow px-6 py-3 text-xl font-extrabold text-quizzo-navy shadow-[0_5px_0_var(--color-quizzo-yellow-dark)] transition hover:brightness-105 active:translate-y-1 active:shadow-none"
             >
               + Neues Quiz
@@ -392,70 +344,76 @@ export default function QuizListe() {
 
           {quizze && quizze.length > 0 && (
             <div className="grid items-start gap-6 lg:grid-cols-[15rem_1fr]">
-              {/* Ordner: am iPad quer als Spalte links, schmaler als Leiste zum Wischen */}
+              {/* Ordner Fach › Jahrgang › Thema: am iPad quer als Spalte links, schmaler als Leiste zum Wischen */}
               <nav aria-label="Ordner" className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-4 lg:flex-col lg:overflow-visible">
-                <OrdnerKnopf aktiv={ordner === null} onClick={() => setOrdner(null)} symbol="📚" name="Alle Quizze" anzahl={quizze.length} />
-                {/* Baum: oberste Ebene immer, Unterordner nur entlang des gewählten Ordners aufgeklappt */}
-                {ordnerListe
-                  .filter((o) => {
-                    const e = elternOrdner(o)
-                    return e === null || (!!ordner && liegtIn(ordner, e))
-                  })
-                  .map((o) => (
-                    <OrdnerKnopf
-                      key={o}
-                      aktiv={ordner === o}
-                      onClick={() => setOrdner(o)}
-                      symbol={ordner && liegtIn(ordner, o) && unterordner(ordnerListe, o).length ? '📂' : '📁'}
-                      name={ordnerName(o)}
-                      anzahl={anzahlIn(o)}
-                      tiefe={ordnerTeile(o).length - 1}
-                      titel={ordnerAnzeige(o)}
-                    />
-                  ))}
-                {ordnerListe.length > 0 && ohneOrdner > 0 && (
-                  <OrdnerKnopf aktiv={ordner === ''} onClick={() => setOrdner('')} symbol="📄" name="Ohne Ordner" anzahl={ohneOrdner} />
+                <OrdnerKnopf aktiv={wahl.fach === null} onClick={() => setWahl(ALLE)} symbol="📚" name="Alle Quizze" anzahl={quizze.length} />
+                {[...faecherIn(alle), ...(ohneFach && ohneFach < alle.length ? [OHNE] : [])].map((f) => {
+                  const fw: Wahl = { fach: f, stufe: null, thema: null }
+                  const offen = wahl.fach === f
+                  return (
+                    <div key={f} className="contents">
+                      <OrdnerKnopf
+                        aktiv={offen && wahl.stufe === null}
+                        onClick={() => setWahl(fw)}
+                        symbol={f === OHNE ? '📄' : fachSymbol(f)}
+                        name={f === OHNE ? 'Ohne Fach' : fachName(f)}
+                        anzahl={anzahl(fw)}
+                      />
+                      {offen &&
+                        kinder(fw).map((s) => (
+                          <div key={s.wahl.stufe} className="contents">
+                            <OrdnerKnopf
+                              aktiv={wahl.stufe === s.wahl.stufe && wahl.thema === null}
+                              onClick={() => setWahl(s.wahl)}
+                              symbol={wahl.stufe === s.wahl.stufe ? '📂' : '📁'}
+                              name={s.text}
+                              anzahl={anzahl(s.wahl)}
+                              tiefe={1}
+                              titel={wahlTeile(s.wahl).map((t) => t.text).join(' › ')}
+                            />
+                            {wahl.stufe === s.wahl.stufe &&
+                              kinder(s.wahl).map((t) => (
+                                <OrdnerKnopf
+                                  key={t.wahl.thema}
+                                  aktiv={wahl.thema === t.wahl.thema}
+                                  onClick={() => setWahl(t.wahl)}
+                                  symbol="🏷️"
+                                  name={t.text}
+                                  anzahl={anzahl(t.wahl)}
+                                  tiefe={2}
+                                  titel={wahlTeile(t.wahl).map((x) => x.text).join(' › ')}
+                                />
+                              ))}
+                          </div>
+                        ))}
+                    </div>
+                  )
+                })}
+                {ohneFach === alle.length && (
+                  <p className="hidden px-2 pt-2 text-base text-white/60 lg:block">Ordne Quizze über „⋯ → Einordnen“ nach Fach, Jahrgang und Thema.</p>
                 )}
-                <button onClick={() => unterordnerAnlegen(null)} className="shrink-0 rounded-2xl px-4 py-2.5 text-left text-base font-semibold text-white/70 hover:bg-white/10 hover:text-white lg:w-full">
-                  + Neuer Ordner
-                </button>
               </nav>
 
               <section className="flex min-w-0 flex-col gap-4" aria-labelledby="ordner-titel">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="mr-auto min-w-0">
-                    {ordner && (
-                      <nav aria-label="Ordnerpfad" className="flex flex-wrap items-center gap-1 text-lg text-white/65">
-                        <button onClick={() => setOrdner(null)} className="hover:text-quizzo-yellow hover:underline">
-                          Alle Quizze
-                        </button>
-                        {ordnerTeile(ordner)
-                          .slice(0, -1)
-                          .map((teil, i) => {
-                            const pfad = ordnerTeile(ordner).slice(0, i + 1).join(TRENNER)
-                            return (
-                              <span key={pfad} className="flex items-center gap-1">
-                                <span aria-hidden="true">›</span>
-                                <button onClick={() => setOrdner(pfad)} className="hover:text-quizzo-yellow hover:underline">
-                                  {teil}
-                                </button>
-                              </span>
-                            )
-                          })}
-                      </nav>
-                    )}
-                    <h2 id="ordner-titel" className="text-3xl font-extrabold break-words">
-                      {ordner === null ? 'Alle Quizze' : ordner === '' ? 'Ohne Ordner' : ordnerName(ordner)}
-                    </h2>
-                  </div>
-                  {ordner && (
-                    <div className="flex flex-wrap gap-2">
-                      <OrdnerAktion onClick={() => unterordnerAnlegen(ordner)}>+ Unterordner</OrdnerAktion>
-                      <OrdnerAktion onClick={() => ordnerUmbenennen(ordner)}>✎ Umbenennen</OrdnerAktion>
-                      <OrdnerAktion onClick={() => setOrdnerZiel(ordner)}>↪ Verschieben</OrdnerAktion>
-                      <OrdnerAktion onClick={() => ordnerAufloesen(ordner)}>Auflösen</OrdnerAktion>
-                    </div>
+                <div className="min-w-0">
+                  {teile.length > 0 && (
+                    <nav aria-label="Ordnerpfad" className="flex flex-wrap items-center gap-1 text-lg text-white/65">
+                      <button onClick={() => setWahl(ALLE)} className="hover:text-quizzo-yellow hover:underline">
+                        Alle Quizze
+                      </button>
+                      {teile.slice(0, -1).map((t) => (
+                        <span key={t.text} className="flex items-center gap-1">
+                          <span aria-hidden="true">›</span>
+                          <button onClick={() => setWahl(t.wahl)} className="hover:text-quizzo-yellow hover:underline">
+                            {t.text}
+                          </button>
+                        </span>
+                      ))}
+                    </nav>
                   )}
+                  <h2 id="ordner-titel" className="text-3xl font-extrabold break-words">
+                    {teile.length ? teile[teile.length - 1].text : 'Alle Quizze'}
+                  </h2>
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <input
@@ -480,22 +438,21 @@ export default function QuizListe() {
                   </select>
                 </div>
 
-                {!suche && unterordnerHier.length > 0 && (
+                {!suche && kacheln.length > 0 && (
                   <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Unterordner">
-                    {unterordnerHier.map((o) => (
-                      <li key={o}>
+                    {kacheln.map((k) => (
+                      <li key={k.text}>
                         <button
-                          onClick={() => setOrdner(o)}
+                          onClick={() => setWahl(k.wahl)}
                           className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-5 py-4 text-left ring-1 ring-white/10 transition hover:bg-white/15 hover:ring-quizzo-yellow"
                         >
                           <span className="text-3xl" aria-hidden="true">
-                            📁
+                            {k.wahl.thema !== null ? '🏷️' : '📁'}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-xl font-extrabold">{ordnerName(o)}</span>
+                            <span className="block truncate text-xl font-extrabold">{k.text}</span>
                             <span className="text-base text-white/60">
-                              {anzahlIn(o)} {anzahlIn(o) === 1 ? 'Quiz' : 'Quizze'}
-                              {unterordner(ordnerListe, o).length > 0 && ` · ${unterordner(ordnerListe, o).length} Unterordner`}
+                              {anzahl(k.wahl)} {anzahl(k.wahl) === 1 ? 'Quiz' : 'Quizze'}
                             </span>
                           </span>
                         </button>
@@ -504,9 +461,9 @@ export default function QuizListe() {
                   </ul>
                 )}
                 {sichtbar.length === 0 ? (
-                  !(!suche && unterordnerHier.length > 0) && (
+                  !(!suche && kacheln.length > 0) && (
                     <p className="rounded-2xl bg-white/5 px-5 py-8 text-center text-xl text-white/70">
-                      {suche ? 'Kein Quiz gefunden.' : 'In diesem Ordner liegt noch kein Quiz. Lege eines über „⋯ → In Ordner legen“ hinein.'}
+                      {suche ? 'Kein Quiz gefunden.' : 'Hier liegt noch kein Quiz. Ordne eines über „⋯ → Einordnen“ ein.'}
                     </p>
                   )
                 ) : (
@@ -515,7 +472,6 @@ export default function QuizListe() {
                       <QuizZeile
                         key={q.id}
                         q={q}
-                        ordnerZeigen={ordner === null || (!!suche && ordner !== '')}
                         duellNummer={duellWahl === null ? undefined : duellWahl.indexOf(q.id) + 1}
                         duellUmschalten={() =>
                           setDuellWahl((w) =>
@@ -525,7 +481,7 @@ export default function QuizListe() {
                         startet={startet}
                         spielen={() => setStartDialog(q)}
                         verteilen={() => aufgabeOeffnen(q)}
-                        verschieben={() => setVerschieben(q)}
+                        einordnen={() => setEinordnen(q)}
                         kopieren={() => kopieren(q)}
                         exportieren={() => exportieren(q)}
                         loeschen={() => loeschen(q)}
@@ -561,29 +517,8 @@ export default function QuizListe() {
         />
       )}
 
-      {verschieben && (
-        <OrdnerDialog
-          titel="In Ordner legen"
-          untertitel={verschieben.titel}
-          ordner={ordnerListe}
-          aktuell={verschieben.ordner}
-          startEltern={ordner || null}
-          neuErlaubt
-          obersteText="Aus dem Ordner nehmen"
-          waehlen={(ziel) => nachOrdner(verschieben, ziel)}
-          abbrechen={() => setVerschieben(null)}
-        />
-      )}
-      {ordnerZiel && (
-        <OrdnerDialog
-          titel="Ordner verschieben"
-          untertitel={`„${ordnerName(ordnerZiel)}“ samt Inhalt verschieben nach …`}
-          ordner={ordnerListe.filter((o) => !liegtIn(o, ordnerZiel))}
-          aktuell={elternOrdner(ordnerZiel)}
-          obersteText="Auf die oberste Ebene"
-          waehlen={(ziel) => ordnerVerschieben(ordnerZiel, ziel)}
-          abbrechen={() => setOrdnerZiel(null)}
-        />
+      {einordnen && (
+        <EinordnenDialog quiz={einordnen} themen={alleThemen} speichern={(o) => einordnenSpeichern(einordnen, o)} abbrechen={() => setEinordnen(null)} />
       )}
 
       {aufgabeDialog && (
@@ -617,14 +552,6 @@ function Reiter({ aktiv, onClick, children }: { aktiv: boolean; onClick: () => v
       aria-current={aktiv ? 'page' : undefined}
       className={`rounded-xl px-5 py-2.5 text-xl font-extrabold transition ${aktiv ? 'bg-quizzo-yellow text-quizzo-navy' : 'text-white/80 hover:bg-white/10'}`}
     >
-      {children}
-    </button>
-  )
-}
-
-function OrdnerAktion({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button onClick={onClick} className="rounded-xl bg-white/10 px-3 py-2 text-base font-semibold hover:bg-white/20">
       {children}
     </button>
   )
@@ -667,11 +594,10 @@ function OrdnerKnopf({
 
 function QuizZeile({
   q,
-  ordnerZeigen,
   startet,
   spielen,
   verteilen,
-  verschieben,
+  einordnen,
   kopieren,
   exportieren,
   loeschen,
@@ -679,14 +605,13 @@ function QuizZeile({
   duellUmschalten,
 }: {
   q: QuizUebersicht
-  ordnerZeigen: boolean
   /** Klassen-Duell-Auswahl: undefined = aus, 0 = nicht gewählt, sonst Nummer der Kategorie */
   duellNummer?: number
   duellUmschalten?: () => void
   startet: string | null
   spielen: () => void
   verteilen: () => void
-  verschieben: () => void
+  einordnen: () => void
   kopieren: () => void
   exportieren: () => void
   loeschen: () => void
@@ -716,7 +641,11 @@ function QuizZeile({
         <h3 className="text-2xl font-extrabold leading-tight break-words group-hover:text-quizzo-yellow">{q.titel}</h3>
         <p className="mt-1 text-base text-white/65">
           {q.anzahlFragen} {q.anzahlFragen === 1 ? 'Frage' : 'Fragen'} · bearbeitet {datumFormat.format(new Date(q.geaendert_am))}
-          {ordnerZeigen && q.ordner && <span className="ml-2 rounded-lg bg-white/10 px-2 py-0.5 text-white/80">📁 {q.ordner}</span>}
+          {!istLeer(q) && (
+            <span className="ml-2 inline-block rounded-lg bg-white/10 px-2 py-0.5 text-white/80">
+              {q.fach ? fachSymbol(q.fach) : '📁'} {ordnungKurz(q)}
+            </span>
+          )}
         </p>
       </Link>
       <div className="flex items-center gap-2">
@@ -730,8 +659,8 @@ function QuizZeile({
           {(schliessen) => (
             <>
               <MenuPunkt to={`/leiten/quiz/${q.id}`}>✎ Bearbeiten</MenuPunkt>
-              <MenuPunkt onClick={() => (schliessen(), verschieben())} label={`${q.titel} in Ordner legen`}>
-                📁 In Ordner legen …
+              <MenuPunkt onClick={() => (schliessen(), einordnen())} label={`${q.titel} einordnen`}>
+                🗂️ Einordnen …
               </MenuPunkt>
               <MenuPunkt onClick={() => (schliessen(), kopieren())} label={`${q.titel} kopieren`}>
                 ⧉ Kopieren
@@ -798,32 +727,22 @@ function MenuPunkt({ onClick, to, label, gefahr, children }: { onClick?: () => v
   )
 }
 
-/** Ordner auswählen (als Baum) – für „Quiz in Ordner legen“ und „Ordner verschieben“; optional neuen Ordner anlegen */
-function OrdnerDialog({
-  titel,
-  untertitel,
-  ordner,
-  aktuell,
-  startEltern = null,
-  neuErlaubt = false,
-  obersteText,
-  waehlen,
+/** Quiz einordnen: Fach, Jahrgänge (mehrere möglich) und Thema (frei, mit Vorschlägen) */
+function EinordnenDialog({
+  quiz,
+  themen,
+  speichern,
   abbrechen,
 }: {
-  titel: string
-  untertitel: string
-  ordner: string[]
-  /** wo es gerade liegt (null = oberste Ebene/ohne Ordner) */
-  aktuell: string | null
-  /** neuer Ordner wird standardmäßig hier angelegt */
-  startEltern?: string | null
-  neuErlaubt?: boolean
-  obersteText: string
-  waehlen: (ziel: string | null) => void
+  quiz: QuizUebersicht
+  /** schon benutzte Themen als Vorschläge */
+  themen: string[]
+  speichern: (o: Ordnung) => void
   abbrechen: () => void
 }) {
-  const [neu, setNeu] = useState('')
-  const [eltern, setEltern] = useState(startEltern && ordner.includes(startEltern) ? startEltern : '')
+  const [fach, setFach] = useState<string | null>(quiz.fach)
+  const [stufen, setStufen] = useState<string[]>(quiz.stufen)
+  const [thema, setThema] = useState(quiz.thema ?? '')
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = dialog.current
@@ -831,96 +750,100 @@ function OrdnerDialog({
     if (typeof d.showModal === 'function') d.showModal()
     else d.setAttribute('open', '')
   }, [])
-  const name = ordnerPfad(neu.replaceAll(TRENNER, ' '))
-  const zielNeu = name ? (eltern ? `${eltern}${TRENNER}${name}` : name) : null
-  const zuLang = !!zielNeu && zielNeu.length > MAX_LAENGE
+  // früherer freier Ordner (z. B. „Oberstufe/Evolution“): letzter Teil als Vorschlag fürs Thema
+  const alterOrdner = quiz.ordner ? (quiz.ordner.split('/').pop() ?? '').trim() : ''
+  const zuLang = (themaBereinigt(thema)?.length ?? 0) > MAX_THEMA
+  const wahlKnopf = (aktiv: boolean) =>
+    `rounded-2xl px-4 py-2.5 text-lg font-bold transition ${aktiv ? 'bg-quizzo-yellow text-quizzo-navy' : 'bg-white/10 hover:bg-white/20'}`
   return (
     <dialog
       ref={dialog}
-      aria-labelledby="ordner-dialog-titel"
+      aria-labelledby="einordnen-titel"
       onCancel={(e) => {
         e.preventDefault()
         abbrechen()
       }}
-      className="fixed inset-0 z-50 m-auto max-h-[calc(100dvh-2rem)] w-[min(38rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-quizzo-navy p-7 text-white shadow-2xl ring-2 ring-quizzo-yellow/60 backdrop:bg-black/60"
+      className="fixed inset-0 z-50 m-auto max-h-[calc(100dvh-2rem)] w-[min(42rem,calc(100%-2rem))] overflow-y-auto rounded-3xl bg-quizzo-navy p-7 text-white shadow-2xl ring-2 ring-quizzo-yellow/60 backdrop:bg-black/60"
     >
-      <div className="flex flex-col gap-5">
+      <form
+        className="flex flex-col gap-5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!zuLang) speichern({ fach, stufen, thema: themaBereinigt(thema) })
+        }}
+      >
         <div>
-          <h2 id="ordner-dialog-titel" className="text-3xl font-extrabold">
-            {titel}
+          <h2 id="einordnen-titel" className="text-3xl font-extrabold">
+            Einordnen
           </h2>
-          <p className="mt-1 text-lg text-white/70 break-words">{untertitel}</p>
+          <p className="mt-1 text-lg text-white/70 break-words">{quiz.titel}</p>
         </div>
-        {ordner.length > 0 && (
-          <ul className="flex max-h-[40vh] flex-col gap-1.5 overflow-y-auto">
-            {ordner.map((o) => (
-              <li key={o} style={{ paddingLeft: `${(ordnerTeile(o).length - 1) * 1.5}rem` }}>
-                <button
-                  onClick={() => waehlen(o)}
-                  disabled={o === aktuell}
-                  aria-label={ordnerAnzeige(o)}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-4 py-2.5 text-left text-xl font-bold hover:bg-quizzo-yellow hover:text-quizzo-navy disabled:opacity-50 disabled:hover:bg-white/10 disabled:hover:text-white"
-                >
-                  {elternOrdner(o) ? '↳ 📁' : '📁'} <span className="min-w-0 flex-1 truncate">{ordnerName(o)}</span>
-                  {o === aktuell && <span className="text-base font-semibold">(hier)</span>}
-                </button>
-              </li>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-lg font-semibold">Fach</legend>
+          <div className="flex flex-wrap gap-2">
+            {FAECHER.map((f) => (
+              <button key={f.id} type="button" aria-pressed={fach === f.id} onClick={() => setFach(f.id)} className={wahlKnopf(fach === f.id)}>
+                {f.symbol} {f.name}
+              </button>
             ))}
-          </ul>
-        )}
-        {neuErlaubt && (
-          <form
-            className="flex flex-col gap-3 rounded-2xl bg-white/5 p-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (zielNeu && !zuLang) waehlen(zielNeu)
-            }}
-          >
-            <p className="text-lg font-semibold">Neuer Ordner</p>
-            <div className="flex flex-wrap gap-3">
-              {ordner.length > 0 && (
-                <select
-                  value={eltern}
-                  onChange={(e) => setEltern(e.target.value)}
-                  aria-label="Neuen Ordner anlegen in"
-                  className="max-w-full rounded-2xl bg-white px-3 py-3 text-lg text-quizzo-navy"
+            <button type="button" aria-pressed={fach === null} onClick={() => setFach(null)} className={wahlKnopf(fach === null)}>
+              Ohne Fach
+            </button>
+          </div>
+        </fieldset>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-lg font-semibold">Jahrgänge (mehrere möglich)</legend>
+          <div className="flex flex-wrap gap-2">
+            {STUFEN.map((s) => {
+              const an = stufen.includes(s.id)
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={an}
+                  onClick={() => setStufen((alt) => (an ? alt.filter((x) => x !== s.id) : [...alt, s.id]))}
+                  className={wahlKnopf(an)}
                 >
-                  <option value="">oberste Ebene</option>
-                  {ordner.map((o) => (
-                    <option key={o} value={o}>
-                      in {ordnerAnzeige(o)}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <input
-                value={neu}
-                onChange={(e) => setNeu(e.target.value)}
-                maxLength={MAX_LAENGE}
-                placeholder="z. B. Evolution"
-                aria-label="Name des neuen Ordners"
-                className="min-w-40 flex-1 rounded-2xl bg-white px-4 py-3 text-lg text-quizzo-navy placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-quizzo-yellow/60"
-              />
-              <Knopf type="submit" disabled={!zielNeu || zuLang} className="!py-3 !text-lg">
-                Anlegen
-              </Knopf>
-            </div>
-            {zuLang && <p className="text-base text-red-300">Zu lang: höchstens {MAX_LAENGE} Zeichen, übergeordnete Ordner mitgezählt.</p>}
-          </form>
+                  {s.name}
+                </button>
+              )
+            })}
+          </div>
+        </fieldset>
+        <label className="flex flex-col gap-2 text-lg font-semibold">
+          Thema
+          <input
+            value={thema}
+            onChange={(e) => setThema(e.target.value)}
+            list="einordnen-themen"
+            maxLength={MAX_THEMA + 10}
+            placeholder="z. B. Evolution"
+            className="rounded-2xl bg-white px-4 py-3 text-lg font-normal text-quizzo-navy placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-quizzo-yellow/60"
+          />
+          <datalist id="einordnen-themen">
+            {themen.map((t) => (
+              <option key={t} value={t} />
+            ))}
+          </datalist>
+        </label>
+        {zuLang && <p className="text-base text-red-300">Das Thema ist zu lang: höchstens {MAX_THEMA} Zeichen.</p>}
+        {alterOrdner && !thema && (
+          <p className="text-base text-white/70">
+            Früherer Ordner: „{quiz.ordner}“{' '}
+            <button type="button" onClick={() => setThema(alterOrdner.slice(0, MAX_THEMA))} className="font-semibold text-quizzo-yellow underline">
+              „{alterOrdner}“ als Thema übernehmen
+            </button>
+          </p>
         )}
-        <div className="flex flex-wrap justify-between gap-3">
-          {aktuell ? (
-            <Knopf art="leise" onClick={() => waehlen(null)} className="!text-lg">
-              {obersteText}
-            </Knopf>
-          ) : (
-            <span />
-          )}
-          <Knopf art="rahmen" onClick={abbrechen} className="!text-lg">
+        <div className="flex flex-wrap justify-end gap-3">
+          <Knopf art="rahmen" type="button" onClick={abbrechen} className="!text-lg">
             Abbrechen
           </Knopf>
+          <Knopf type="submit" disabled={zuLang} className="!text-lg">
+            Speichern
+          </Knopf>
         </div>
-      </div>
+      </form>
     </dialog>
   )
 }

@@ -16,6 +16,9 @@ Stand: November 2026. ✅ = fertig, 🔨 = in Arbeit, ⏳ = geplant
     Ordner anlegen/umbenennen/verschieben/auflösen – ohne neue SQL-Datei
   - Zeitlimit pro Frage bei Hausaufgabe und Prüfung (feste Zeit oder Zeiten aus dem Quiz); Fragen werden erst
     beim Öffnen übertragen, zu spät = 0 Punkte, die Lehrkraft sieht ⏱ in den Ergebnissen
+- ✅ Etappe 21 (SQL `025`, noch nicht veröffentlicht): Ordner nach **Fach › Jahrgang › Thema** wie bei den Lernangeboten
+  statt freier Ordner – Baum links, Brotkrumen, Kacheln, „⋯ → Einordnen“ (Fach, mehrere Jahrgänge, Thema frei mit
+  Vorschlägen); neues/importiertes Quiz landet im geöffneten Ordner. Gleiches in Klassenfunk (SQL `kf_003`).
 
 ## Frageneditor (Etappe 4 ✅ veröffentlicht · Etappe 5 Medien ✅ veröffentlicht · Etappe 15 ✅ SQL `014`, noch nicht veröffentlicht)
 | Nr. | Fragetyp | Interner Name | Punkte | Etappe |
