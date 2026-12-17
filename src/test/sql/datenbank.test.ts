@@ -1286,4 +1286,42 @@ describe('Datenbank', () => {
       expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).quizzo).toBeNull()
     })
   })
+
+  describe('Schülerseiten (Lehrraum): Einstellungen wechseln, Runde (Migration 026)', () => {
+    const code = 'Runde_Wechsel_Test0001'.slice(0, 22)
+    const iv = 'a'.repeat(16)
+    type Stand = { runde: number; quizzo: string | null }
+    type Laden = { iv: string; daten: string }
+
+    beforeAll(async () => {
+      await rpc(db, A, 'lr_sitzung_anlegen', [code, new Date(Date.now() + 20 * 60_000).toISOString(), iv, 'sammeln', ['platz1']])
+    })
+
+    it('Start mit Runde 0; die eigene Lehrkraft ersetzt die Einstellungen, die Runde steigt, Schüler laden das Neue', async () => {
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).runde).toBe(0)
+      expect(await rpc<number>(db, A, 'lr_sitzung_daten', [code, 'b'.repeat(16), 'abstimmen'])).toBe(1)
+      const st = await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])
+      expect(st.runde).toBe(1)
+      expect(st.quizzo).toBeNull() // sonst wie 024
+      const neu = await rpc<Laden>(db, ANONYM, 'lr_mitmachen_laden', [code])
+      expect(neu.iv).toBe('b'.repeat(16))
+      expect(neu.daten).toBe('abstimmen')
+    })
+
+    it('nur die eigene Lehrkraft, nie anonym, nur gültige Angaben – sonst bleibt alles', async () => {
+      await expect(rpc(db, B, 'lr_sitzung_daten', [code, iv, 'fremd'])).rejects.toThrow(/gibt es nicht/)
+      await expect(rpc(db, ANONYM, 'lr_sitzung_daten', [code, iv, 'fremd'])).rejects.toThrow()
+      await expect(rpc(db, A, 'lr_sitzung_daten', [code, 'kurz', 'x'])).rejects.toThrow(/Ungültige Angabe/)
+      await expect(rpc(db, A, 'lr_sitzung_daten', [code, iv, null])).rejects.toThrow(/Ungültige Angabe/)
+      await expect(rpc(db, A, 'lr_sitzung_daten', ['zu-kurz', iv, 'x'])).rejects.toThrow(/Ungültige Angabe/)
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).runde).toBe(1)
+      expect((await rpc<Laden>(db, ANONYM, 'lr_mitmachen_laden', [code])).daten).toBe('abstimmen')
+    })
+
+    it('nach Ablauf der Zeit nicht mehr (die Seiten sind dann nur noch zum Ansehen da)', async () => {
+      await db.query(`update public.lr_sitzungen set beginn = now() - interval '10 minutes', ende = now() - interval '1 second', loeschen_am = now() + interval '1 hour' where code = $1`, [code])
+      await expect(rpc(db, A, 'lr_sitzung_daten', [code, iv, 'spaet'])).rejects.toThrow(/gibt es nicht/)
+      expect((await rpc<Stand>(db, ANONYM, 'lr_mitmachen_stand', [code])).runde).toBe(1)
+    })
+  })
 })
