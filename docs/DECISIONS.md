@@ -2,6 +2,9 @@
 
 Neue Entscheidungen oben anfügen: Datum/Etappe, Entscheidung, Grund, verworfene Alternativen.
 
+## 2026-12-22 – Lernangebote: Verwaltung als eigene Tabelle (Migration 027)
+- Wer die Liste ändern darf, steht in `lernangebote_verwaltung`, eintragbar nur im SQL Editor. Grund: Die Einträge gelten für alle Besucher, nicht je Lehrkraft. Verworfen: Kennung oder E-Mail-Adresse fest in der Migration (das Repo ist öffentlich).
+
 ## 2026-12-12 – Rückweg zur Lehrraum-Tafel
 - Nur die Kennung der Klasse (`frei` oder 8–64 Hex-Zeichen) kommt über die Adresse; die Adresse der Tafel baut Quizzo selbst – so lässt sich über einen Link keine fremde Seite als „Tafel“ einschleusen.
 - Zurück = Tab schließen (die Tafel bleibt, wie sie war); geht das nicht, Tafel im selben Tab öffnen. Verworfen: Quizzo im selben Tab wie die Tafel (Tafel müsste neu laden).

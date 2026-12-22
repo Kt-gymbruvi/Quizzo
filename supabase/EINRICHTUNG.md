@@ -136,6 +136,21 @@ Inhalt von [`migrations/025_ordnung_fach_jahrgang_thema.sql`](migrations/025_ord
 Fügt nur drei Spalten hinzu; bestehende Quizze und die alten Ordnernamen bleiben erhalten.
 Für Klassenfunk gehört dazu `kf_003_ordnung.sql` aus dem Klassenfunk-Repo.
 
+## 23. Startseite: Liste der Lernangebote absichern
+**Bevor** Kolleginnen und Kollegen Konten bekommen. Quizzo, Klassenfunk, Tafel und Startseite brauchen dafür keine neue Version.
+Stand 22.12.2026 ist die Liste in der Datenbank noch leer (es gilt `angebote.js` der Startseite). Deshalb ist Schritt 2 nötig.
+1. Inhalt von [`migrations/027_lernangebote_verwaltung.sql`](migrations/027_lernangebote_verwaltung.sql) im **SQL Editor** ausführen.
+2. Das eigene Konto eintragen (Adresse zwischen den Hochkommas ersetzen):
+   ```sql
+   insert into public.lernangebote_verwaltung (nutzer_id)
+     select id from auth.users where email = lower('DEINE-ADRESSE') on conflict do nothing;
+   ```
+3. Prüfen, wer die Liste ändern darf – es sollte genau eine Zeile mit deiner Adresse erscheinen:
+   ```sql
+   select u.email from public.lernangebote_verwaltung v join auth.users u on u.id = v.nutzer_id;
+   ```
+Zurücknehmen: `drop table public.lernangebote_verwaltung cascade;` – danach gelten wieder die Regeln aus 009.
+
 ## Weitere Lehrkräfte
 - **Am einfachsten:** wie in Schritt 5 ein Konto mit Startpasswort anlegen. Die Lehrkraft ändert es nach der ersten Anmeldung über „Passwort ändern“.
 - **Per E-Mail-Einladung** (Users → Add user → Send invitation): Der eingebaute E-Mail-Versand von Supabase schickt nur an Mitglieder deines Supabase-Teams und nur wenige Mails pro Stunde. Für Einladungen an Kolleginnen und Kollegen muss vorher ein eigener SMTP-Server eingetragen werden (Authentication → Emails → SMTP Settings). Das gilt genauso für „Passwort vergessen?“.

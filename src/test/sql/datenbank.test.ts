@@ -38,6 +38,64 @@ type LehrkraftZustand = {
   spieler: { spitzname: string; punkte: number }[]
 }
 
+describe('Lernangebote nur durch die Verwaltung ändern (Migration 027)', () => {
+  const anlegen = (db: PGlite, wer: typeof A, ordner: string) =>
+    als(db, wer, "insert into public.lernangebote (ordner, titel, fach) values ($1, 'Titel', 'bio')", [ordner])
+  // so speichert die Startseite (lernen/datenbank.js: on_conflict=ordner, merge-duplicates)
+  const speichern = (db: PGlite, wer: typeof A, ordner: string, titel: string) =>
+    als(db, wer, "insert into public.lernangebote (ordner, titel, fach) values ($1, $2, 'bio') on conflict (ordner) do update set titel = excluded.titel", [ordner, titel])
+
+  it('trägt das Konto der vorhandenen Einträge ein; andere Konten legen nichts mehr an', async () => {
+    const db = await neueDatenbank('027')
+    await anlegen(db, A, 'blut')
+    await anlegen(db, B, 'luecke') // die Lücke vor 027
+    await als(db, B, "delete from public.lernangebote where ordner = 'luecke'")
+    await restlicheMigrationen(db, '027')
+
+    await speichern(db, A, 'blut', 'Neu')
+    await speichern(db, A, 'skelett', 'Skelett')
+    await expect(anlegen(db, B, 'synapse')).rejects.toThrow(/row-level security/)
+    await expect(speichern(db, B, 'blut', 'Gehackt')).rejects.toThrow(/row-level security/)
+    await als(db, B, "update public.lernangebote set titel = 'Gehackt'")
+    await als(db, B, 'delete from public.lernangebote')
+    // Lesen bleibt für alle wie bisher
+    const erwartet = [{ ordner: 'blut', titel: 'Neu' }, { ordner: 'skelett', titel: 'Skelett' }]
+    for (const wer of [ANONYM, A, B]) expect(await als(db, wer, 'select ordner, titel from public.lernangebote order by ordner')).toEqual(erwartet)
+
+    await als(db, A, "delete from public.lernangebote where ordner = 'skelett'")
+    expect(await als(db, A, 'select ordner from public.lernangebote')).toEqual([{ ordner: 'blut' }])
+  })
+
+  it('niemand trägt sich über die Webseite selbst ein; jedes Konto sieht nur sich', async () => {
+    const db = await neueDatenbank('027')
+    await anlegen(db, A, 'blut')
+    await restlicheMigrationen(db, '027')
+    for (const wer of [ANONYM, A, B]) {
+      await expect(als(db, wer, 'insert into public.lernangebote_verwaltung (nutzer_id) values ($1)', [LEHRKRAFT_B])).rejects.toThrow(/permission denied/)
+      await expect(als(db, wer, 'update public.lernangebote_verwaltung set nutzer_id = $1', [LEHRKRAFT_B])).rejects.toThrow(/permission denied/)
+      await expect(als(db, wer, 'delete from public.lernangebote_verwaltung')).rejects.toThrow(/permission denied/)
+    }
+    await expect(als(db, ANONYM, 'select * from public.lernangebote_verwaltung')).rejects.toThrow(/permission denied/)
+    expect(await als(db, A, 'select nutzer_id from public.lernangebote_verwaltung')).toEqual([{ nutzer_id: LEHRKRAFT_A }])
+    expect(await als(db, B, 'select nutzer_id from public.lernangebote_verwaltung')).toEqual([])
+  })
+
+  it('bricht ohne Änderung ab, wenn die Einträge mehreren Konten gehören', async () => {
+    const db = await neueDatenbank('027')
+    await anlegen(db, A, 'blut')
+    await anlegen(db, B, 'synapse')
+    await expect(restlicheMigrationen(db, '027')).rejects.toThrow(/mehreren Konten/)
+    await db.exec('rollback')
+    expect((await db.query("select to_regclass('public.lernangebote_verwaltung') as t")).rows).toEqual([{ t: null }])
+    expect(await als(db, ANONYM, 'select ordner from public.lernangebote order by ordner')).toEqual([{ ordner: 'blut' }, { ordner: 'synapse' }])
+  })
+
+  it('ohne vorhandene Einträge ist niemand eingetragen und niemand kann ändern', async () => {
+    const db = await neueDatenbank()
+    await expect(anlegen(db, A, 'blut')).rejects.toThrow(/row-level security/)
+  })
+})
+
 describe('Umbau bestehender Quizze (Migration 003)', () => {
   it('wandelt alte Fragen in Multiple-Choice-Fragen um', async () => {
     const db = await neueDatenbank('003')
@@ -146,6 +204,11 @@ describe('Datenbank', () => {
       als(db, wer, 'insert into public.lernangebote (ordner, titel, text, fach, stufen, thema, sichtbar) values ($1, $2, $3, $4, $5, $6, coalesce($7, true))', [
         z.ordner, z.titel, z.text, z.fach, z.stufen, (z as { thema?: string }).thema ?? null, (z as { sichtbar?: boolean }).sichtbar ?? null,
       ])
+
+    // seit Migration 027 nötig: Konto als Verwaltung eintragen (im SQL Editor)
+    beforeAll(async () => {
+      await db.query('insert into public.lernangebote_verwaltung (nutzer_id) values ($1)', [LEHRKRAFT_A])
+    })
 
     it('Lehrkraft legt Einträge an; Besucher lesen (auch „versteckt“-Markierung), ändern aber nichts', async () => {
       await einfuegen(A, zeile('herzzyklus'))

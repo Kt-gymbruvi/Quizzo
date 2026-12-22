@@ -3,6 +3,10 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
+## Migration 027 – Liste der Lernangebote absichern – 22.12.2026 (Zweig `lernangebote-absichern`, nicht ausgeführt)
+- Nur Konten in `lernangebote_verwaltung` dürfen `lernangebote` ändern; bisher konnte jedes angemeldete Konto Einträge für neue Ordner anlegen. Vor den ersten Konten für Kolleg:innen ausführen (`EINRICHTUNG.md`, Schritt 23). Keine Änderung am Code der Apps.
+- Nummer 026 ist vom Zweig `claude/lehrraum-runde-026` belegt; 027 hängt nicht davon ab.
+
 ## Etappe 21: Ordner nach Fach › Jahrgang › Thema – 13.12.2026 (veröffentlicht, SQL 025 ausgeführt)
 - „Meine Quizze“ ordnet nach Fach › Jahrgang › Thema wie die Lernangebote (Baum links, Brotkrumen, Kacheln der nächsten Ebene). „⋯ → Einordnen“: Fach, mehrere Jahrgänge, Thema frei (Vorschläge aus benutzten Themen; früherer Ordnername als Vorschlag). Neues Quiz („+ Neues Quiz“ per Adressparameter), Import und Kopie landen im geöffneten Ordner bzw. behalten die Ordnung. Die freien Ordner (`ordner.ts`, Unterordner, leere Ordner im localStorage) sind entfernt; die Spalte `ordner` bleibt in der Datenbank.
 - Neu `src/lib/ordnung.ts`, Migration **025** (Spalten `fach`, `stufen`, `thema`, mit Prüfungen). Ohne 025 lädt die Liste weiter, Einordnen meldet die fehlende Migration.
