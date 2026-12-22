@@ -136,9 +136,9 @@ Inhalt von [`migrations/025_ordnung_fach_jahrgang_thema.sql`](migrations/025_ord
 Fügt nur drei Spalten hinzu; bestehende Quizze und die alten Ordnernamen bleiben erhalten.
 Für Klassenfunk gehört dazu `kf_003_ordnung.sql` aus dem Klassenfunk-Repo.
 
-## 23. Startseite: Liste der Lernangebote absichern
+## 23. Startseite: Liste der Lernangebote absichern (22.12.2026, ausgeführt)
 **Bevor** Kolleginnen und Kollegen Konten bekommen. Quizzo, Klassenfunk, Tafel und Startseite brauchen dafür keine neue Version.
-Stand 22.12.2026 ist die Liste in der Datenbank noch leer (es gilt `angebote.js` der Startseite). Deshalb ist Schritt 2 nötig.
+Beim Ausführen war die Liste in der Datenbank noch leer (es galt `angebote.js` der Startseite). Deshalb war Schritt 2 nötig.
 1. Inhalt von [`migrations/027_lernangebote_verwaltung.sql`](migrations/027_lernangebote_verwaltung.sql) im **SQL Editor** ausführen.
 2. Das eigene Konto eintragen (Adresse zwischen den Hochkommas ersetzen):
    ```sql

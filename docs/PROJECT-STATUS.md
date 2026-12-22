@@ -3,8 +3,8 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
-## Migration 027 – Liste der Lernangebote absichern – 22.12.2026 (Zweig `lernangebote-absichern`, nicht ausgeführt)
-- Nur Konten in `lernangebote_verwaltung` dürfen `lernangebote` ändern; bisher konnte jedes angemeldete Konto Einträge für neue Ordner anlegen. Vor den ersten Konten für Kolleg:innen ausführen (`EINRICHTUNG.md`, Schritt 23). Keine Änderung am Code der Apps.
+## Migration 027 – Liste der Lernangebote absichern – 22.12.2026 (ausgeführt 22.12.2026)
+- Nur Konten in `lernangebote_verwaltung` dürfen `lernangebote` ändern; bisher konnte jedes angemeldete Konto Einträge für neue Ordner anlegen. Laut Lehrkraft ausgeführt, eigenes Konto eingetragen (`EINRICHTUNG.md`, Schritt 23); von außen geprüft: Tabelle vorhanden, ohne Anmeldung gesperrt. Nicht geprüft: Speichern unter „Bearbeiten“ mit echter Anmeldung. Keine Änderung am Code der Apps.
 - Nummer 026 ist vom Zweig `claude/lehrraum-runde-026` belegt; 027 hängt nicht davon ab.
 
 ## Etappe 21: Ordner nach Fach › Jahrgang › Thema – 13.12.2026 (veröffentlicht, SQL 025 ausgeführt)
