@@ -3,7 +3,7 @@
 Stand: 20.11.2026 · live unter https://kt-gymbruvi.github.io/Quizzo/ · Etappen 14–19 mit Push auf `main` veröffentlicht
 Tests: 21 Testdateien, 373 Tests grün (`npm test`); Build grün.
 
-## Weniger Serveranfragen im Live-Spiel – 24.12.2026 (nicht veröffentlicht, Zweig `weniger-anfragen`)
+## Weniger Serveranfragen im Live-Spiel – 24.12.2026 (veröffentlicht am 24.12.2026)
 - Antworten der Handys lösen kein Signal mehr aus (vorher luden dadurch alle Geräte neu); der Beamer sieht sie durch sein Nachfragen alle 1,5 s. Handys fragen mit Live-Verbindung nur alle 12–15 s nach, ohne weiter alle 2 s; sofort nach dem Verbinden, bei Bildschirm an und WLAN zurück; alle 2 s, wenn die Zeit um ist und die Auflösung fehlt oder ein Abruf scheiterte. Der Beamer wiederholt das Signal beim Wechsel nach 2 s. Code: `useSpielKanal`, `useNachfragen` in `src/lib/spiel.ts`. Keine Migration.
 - Gemessen (Chrome, 1 Beamer und 25 Handys gegen einen nachgebauten Server, eine Frage samt Auswertung, 45 s): 1.321 → 216 Anfragen, 702 → 104 Live-Nachrichten. Automatisches Auflösen bis 1,5 s nach der letzten Antwort (vorher sofort). Signal verloren: neue Frage nach höchstens etwa 2 s, beide Signale verloren: 11,6 und 13,1 s (Grenze 15 s).
 - Tests: 13 neue in `nachfragen.test.tsx`; alle 420 grün, Build grün. Nicht geprüft: echtes Supabase, Schul-WLAN, echte Handys (vor allem iPhone nach dem Sperren).
