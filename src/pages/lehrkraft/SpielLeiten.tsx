@@ -16,6 +16,7 @@ import {
   steuereSpiel,
   useCountdown,
   useRegelmaessig,
+  standMarke,
   useSpielKanal,
   naechsteRunde,
   wechsleTeam,
@@ -38,14 +39,16 @@ export default function SpielLeiten() {
   const laden = useCallback(async () => {
     if (!id) return
     try {
-      setZ(await ladeLehrkraftZustand(id))
+      const neu = await ladeLehrkraftZustand(id)
+      setZ(neu)
       setFehler(null)
+      return neu
     } catch (err) {
       setFehler(fehlerText(err))
     }
   }, [id])
 
-  const signal = useSpielKanal(id, laden)
+  const { signal } = useSpielKanal(id, laden)
   useRegelmaessig(laden, 1500)
   const sekunden = useCountdown(z?.restzeit_ms, `${z?.status}-${z?.frage_nr}`)
 
@@ -69,8 +72,8 @@ export default function SpielLeiten() {
       setBeschaeftigt(true)
       try {
         await steuereSpiel(id, aktion)
-        await laden()
-        signal()
+        const neu = await laden()
+        signal(neu ? standMarke(neu) : undefined)
       } catch (err) {
         setFehler(fehlerText(err))
       } finally {
@@ -121,8 +124,8 @@ export default function SpielLeiten() {
     setBeschaeftigt(true)
     try {
       await naechsteRunde(id, quizId)
-      await laden()
-      signal()
+      const neu = await laden()
+      signal(neu ? standMarke(neu) : undefined)
     } catch (err) {
       setFehler(fehlerText(err))
     } finally {

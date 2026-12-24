@@ -11,7 +11,8 @@ import {
   merkeTeilnahme,
   trittBei,
   useCountdown,
-  useRegelmaessig,
+  useNachfragen,
+  standMarke,
   useSpielKanal,
   type SchuelerZustand,
   type Teilnahme,
@@ -134,10 +135,21 @@ function SchuelerSpiel({ teilnahme, verlassen }: { teilnahme: Teilnahme; verlass
   const [fehler, setFehler] = useState<string | null>(null)
   const [gesendet, setGesendet] = useState<{ frageNr: number } | null>(null)
 
+  const [gestoert, setGestoert] = useState(false)
+
   const ersterAbruf = useRef(true)
+  // Überholte Antworten verwerfen: sonst bliebe ein alter Stand bis zum nächsten Nachfragen stehen
+  const abrufNr = useRef(0)
+  const gezeigteNr = useRef(0)
+  const marke = useRef<string | null>(null)
   const laden = useCallback(async () => {
+    const nr = ++abrufNr.current
     try {
       const neu = await ladeSchuelerZustand(teilnahme)
+      if (nr < gezeigteNr.current) return
+      gezeigteNr.current = nr
+      setGestoert(false)
+      marke.current = neu && standMarke(neu)
       // Gemerktes Spiel gibt es gar nicht mehr (z. B. von gestern): still zurück zum Beitreten
       if (neu === null && ersterAbruf.current) {
         verlassen()
@@ -147,13 +159,18 @@ function SchuelerSpiel({ teilnahme, verlassen }: { teilnahme: Teilnahme; verlass
       setZ(neu)
       if (neu) setLetzterZustand(neu)
     } catch (err) {
+      setGestoert(true)
       setFehler(fehlerText(err))
     }
   }, [teilnahme, verlassen])
 
-  const signal = useSpielKanal(teilnahme.spiel_id, laden)
-  useRegelmaessig(laden, 2000, z !== null)
+  const { verbunden } = useSpielKanal(teilnahme.spiel_id, (wiederholung) => {
+    if (!wiederholung || wiederholung !== marke.current) laden()
+  })
   const sekunden = useCountdown(z?.restzeit_ms, `${z?.status}-${z?.frage_nr}`)
+  // Zeit um, aber noch keine Auflösung da: das Signal könnte verloren gegangen sein
+  const wartetAufAufloesung = z?.status === 'frage' && sekunden === 0
+  useNachfragen(laden, { verbunden, schnell: gestoert || wartetAufAufloesung, aktiv: z !== null })
 
   // Wiederholung: nach dem Auflösen falsch beantwortete Fragen auf diesem Gerät merken (einmal pro Frage)
   const gemerkt = useRef<string | null>(null)
@@ -179,7 +196,6 @@ function SchuelerSpiel({ teilnahme, verlassen }: { teilnahme: Teilnahme; verlass
     setGesendet({ frageNr: z.frage_nr })
     try {
       await antworte(teilnahme, z.frage_nr, antwort)
-      signal()
     } catch (err) {
       setFehler(fehlerText(err))
     }

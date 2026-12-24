@@ -2,6 +2,11 @@
 
 Neue Entscheidungen oben anfügen: Datum/Etappe, Entscheidung, Grund, verworfene Alternativen.
 
+## 2026-12-24 – Live-Spiel: nur die Lehrkraft sendet Signale
+- Bei 25 Handys kam fast die Hälfte der Anfragen daher, dass jede Antwort alle Geräte neu laden ließ, obwohl sich nur am Beamer etwas ändert. Verworfen: eigener Kanal nur für Antworten (der Beamer fragt ohnehin nach; brächte nur etwa 1 s).
+- Seltenes Nachfragen (15 s) statt gar keinem: Ein Signal kann verloren gehen. Die Wiederholung nach 2 s trägt den Stand (Runde, Status, Frage), damit nur Handys neu laden, die ihn nicht haben. Verworfen: Spieldaten im Signal mitschicken (der Kanal ist öffentlich).
+- Überholte Serverantworten verwirft das Handy; vorher glich das der 2-Sekunden-Takt aus.
+
 ## 2026-12-22 – Lernangebote: Verwaltung als eigene Tabelle (Migration 027)
 - Wer die Liste ändern darf, steht in `lernangebote_verwaltung`, eintragbar nur im SQL Editor. Grund: Die Einträge gelten für alle Besucher, nicht je Lehrkraft. Verworfen: Kennung oder E-Mail-Adresse fest in der Migration (das Repo ist öffentlich).
 

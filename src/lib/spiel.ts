@@ -162,35 +162,119 @@ export function mitspielLink(pin: string) {
 
 // --- Echtzeit ---
 
+/** Woran ein Handy erkennt, ob es den aktuellen Stand schon hat: Runde, Status und Frage. */
+export const standMarke = (z: { runde?: number; status: SpielStatus; frage_nr: number }) => `${z.runde ?? 1}:${z.status}:${z.frage_nr}`
+
+/** So lange nach dem ersten Signal wiederholt der Beamer es (falls ein Handy es verpasst hat). */
+export const WIEDERHOLEN_MS = 2000
+/** Nachfragen der Handys: selten, solange die Live-Verbindung steht, sonst oft. */
+export const NACHFRAGEN_VERBUNDEN_MS = 15_000
+export const NACHFRAGEN_GETRENNT_MS = 2000
+
 /**
- * Realtime-Kanal eines Spiels: Ruft `beiSignal` auf, sobald ein anderes Gerät „aktualisieren“ sendet.
- * Liefert eine Funktion, mit der man selbst das Signal sendet. Es werden keine Daten übertragen,
- * nur der Hinweis, den Zustand neu abzufragen.
+ * Realtime-Kanal eines Spiels. Es werden keine Spieldaten übertragen, nur der Hinweis, den Zustand neu
+ * abzufragen. Nur die Lehrkraft sendet: Antworten der Handys sieht der Beamer durch sein eigenes Nachfragen,
+ * sonst würde jede Antwort alle Geräte neu laden lassen.
+ *
+ * `beiSignal` bekommt die Marke des neuen Stands, wenn das Signal nur eine Wiederholung ist – wer diesen
+ * Stand schon hat, muss nichts tun. `signal(marke)` sendet sofort und wiederholt es einmal.
  */
-export function useSpielKanal(spielId: string | undefined, beiSignal: () => void) {
+export function useSpielKanal(spielId: string | undefined, beiSignal: (wiederholung?: string) => void) {
   const kanalRef = useRef<RealtimeChannel | null>(null)
   const beiSignalRef = useRef(beiSignal)
+  const uhr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [verbunden, setVerbunden] = useState(false)
+  const [versuch, setVersuch] = useState(0)
   useEffect(() => {
     beiSignalRef.current = beiSignal
   })
 
   useEffect(() => {
     if (!spielId || !supabase?.channel) return
+    let aktiv = true
+    let neu: ReturnType<typeof setTimeout> | undefined
     const kanal = supabase.channel(`quizzo-spiel-${spielId}`, { config: { broadcast: { self: false } } })
-    kanal.on('broadcast', { event: 'aktualisieren' }, () => beiSignalRef.current()).subscribe()
+    kanal
+      .on('broadcast', { event: 'aktualisieren' }, ({ payload }) => {
+        const marke = payload?.wiederholung === true && typeof payload.stand === 'string' ? (payload.stand as string) : undefined
+        beiSignalRef.current(marke)
+      })
+      .subscribe((status) => {
+        if (!aktiv) return
+        setVerbunden(status === 'SUBSCRIBED')
+        // Nach einem Fehler meldet sich der Kanal selbst wieder an, nach dem Schließen nicht
+        if (status === 'CLOSED') neu = setTimeout(() => setVersuch((v) => v + 1), NACHFRAGEN_GETRENNT_MS)
+      })
     kanalRef.current = kanal
     return () => {
+      aktiv = false
+      clearTimeout(neu)
+      clearTimeout(uhr.current)
+      setVerbunden(false)
       kanalRef.current = null
       supabase?.removeChannel(kanal)
     }
-  }, [spielId])
+  }, [spielId, versuch])
 
-  return useCallback(() => {
-    kanalRef.current?.send({ type: 'broadcast', event: 'aktualisieren', payload: {} })
+  const signal = useCallback((stand?: string) => {
+    const senden = (wiederholung: boolean) => kanalRef.current?.send({ type: 'broadcast', event: 'aktualisieren', payload: stand ? { stand, wiederholung } : {} })
+    clearTimeout(uhr.current)
+    senden(false)
+    if (stand) uhr.current = setTimeout(() => senden(true), WIEDERHOLEN_MS)
   }, [])
+  return { signal, verbunden }
 }
 
-/** Ruft `fn` sofort und dann regelmäßig auf (Sicherheitsnetz, falls ein Realtime-Signal verloren geht). */
+/**
+ * Hält ein Handy auf dem Stand: fragt nach, sobald die Live-Verbindung (wieder) steht, der Bildschirm wieder
+ * angeht oder das WLAN zurückkommt – und als Sicherheitsnetz regelmäßig. `schnell`: gerade lieber oft fragen.
+ */
+export function useNachfragen(fn: () => void, { verbunden, schnell, aktiv }: { verbunden: boolean; schnell: boolean; aktiv: boolean }) {
+  const fnRef = useRef(fn)
+  useEffect(() => {
+    fnRef.current = fn
+  })
+
+  // Beim Start und nach jedem Verbinden: ein Signal könnte in der Lücke verloren gegangen sein
+  const start = useRef(true)
+  useEffect(() => {
+    if (!aktiv || (!verbunden && !start.current)) return
+    start.current = false
+    fnRef.current()
+  }, [aktiv, verbunden])
+
+  const oft = schnell || !verbunden
+  useEffect(() => {
+    if (!aktiv) return
+    let t: ReturnType<typeof setTimeout>
+    const naechstes = () => {
+      // etwas streuen, damit nicht alle Handys einer Klasse im selben Moment fragen
+      const ms = oft ? NACHFRAGEN_GETRENNT_MS : NACHFRAGEN_VERBUNDEN_MS * (0.8 + Math.random() * 0.2)
+      t = setTimeout(() => {
+        if (document.visibilityState !== 'hidden') fnRef.current()
+        naechstes()
+      }, ms)
+    }
+    naechstes()
+    return () => clearTimeout(t)
+  }, [aktiv, oft])
+
+  useEffect(() => {
+    if (!aktiv) return
+    const sichtbar = () => {
+      if (document.visibilityState !== 'hidden') fnRef.current()
+    }
+    const online = () => fnRef.current()
+    document.addEventListener('visibilitychange', sichtbar)
+    window.addEventListener('online', online)
+    return () => {
+      document.removeEventListener('visibilitychange', sichtbar)
+      window.removeEventListener('online', online)
+    }
+  }, [aktiv])
+}
+
+/** Ruft `fn` sofort und dann regelmäßig auf (Beamer: so sieht er neue Spieler und Antworten). */
 export function useRegelmaessig(fn: () => void, intervallMs: number, aktiv = true) {
   const fnRef = useRef(fn)
   useEffect(() => {

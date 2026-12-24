@@ -33,6 +33,7 @@ Schwesterprojekte (eigene Repos, gleiche Supabase-Datenbank): Klassenfunk (`../K
 - In Tests wird Supabase durch eine Attrappe ersetzt (`src/test/fakeSupabase.ts`), Tests sprechen nie mit dem echten Server.
 - SQL-Migrationen werden mit PGlite gegen einen Supabase-Nachbau getestet (`src/test/sql/`), inkl. RLS und Rechten von `anon`/`authenticated`.
 - Schüler haben keinen Tabellenzugriff; sie nutzen nur die Funktionen `spiel_beitreten`, `spiel_zustand_schueler`, `antwort_abgeben` (security definer, Spieler-Token). Punkte berechnet der Server.
+- Live-Signale (`useSpielKanal`) sendet nur der Beamer, ohne Spieldaten; Handys fragen über `useNachfragen` selten nach, solange die Verbindung steht. Keine Signale von Handys einführen – jedes lässt alle Geräte neu laden.
 - Spieldaten werden beim Beenden gelöscht; Spiele älter als 6 Stunden räumt `spiele_aufraeumen()` automatisch weg.
 - Quizze werden nach Fach › Jahrgang › Thema geordnet wie die Lernangebote (Migration 025: `quizze.fach`, `stufen` text[], `thema` freier Text ≤ 60; Kennungen wie `lernangebote`; Logik in `src/lib/ordnung.ts`, gleiche Kopie in Klassenfunk). `zuletzt_benutzt` aus Migration 008; die alte Spalte `ordner` wird nur noch als Vorschlag beim Einordnen gezeigt.
 - Fragen haben optional `schwierigkeit` (1 leicht, 2 mittel, 3 schwer; Migration 010); ohne Angabe = mittel. Das Klassen-Duell sortiert danach.
